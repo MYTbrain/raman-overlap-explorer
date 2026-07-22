@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { comparisonPresets, materialCollections } from "./collectionPresets";
+import {
+  collectionSeedCuration,
+  collectionSeedLabels,
+  comparisonPresets,
+  materialCollections,
+  neutralPresetMaterialIds,
+} from "./collectionPresets";
+import { SCIENTIFIC_MATERIAL_IDS } from "./scientificCorpus";
 
 const expectedSeeds = {
   "12d8ba7d": [
@@ -63,110 +70,148 @@ const expectedSeeds = {
 } as const;
 
 describe("material collection manifests", () => {
-  it("exports exactly the four neutral collection labels", () => {
+  it("preserves the four stable labels and exact seed order", () => {
+    expect(collectionSeedLabels).toEqual(expectedSeeds);
     expect(materialCollections.map(({ label }) => label)).toEqual([
       "12d8ba7d",
       "499e563f",
       "86a2fa56",
       "e14f067b",
     ]);
-
-    for (const collection of materialCollections) {
-      expect(collection.id).toBe(collection.label);
-      expect(collection.label).toMatch(/^[0-9a-f]{8}$/u);
-      expect(collection.label).not.toMatch(/[./\\]/u);
-    }
-  });
-
-  it("preserves every normalized seed label in order", () => {
-    expect(
-      Object.fromEntries(
-        materialCollections.map(({ id, seedLabels }) => [id, seedLabels]),
-      ),
-    ).toEqual(expectedSeeds);
-
     expect(
       materialCollections.map(({ seedLabels }) => seedLabels.length),
     ).toEqual([39, 7, 12, 10]);
 
-    for (const { seedLabels } of materialCollections) {
-      for (const seedLabel of seedLabels) {
+    for (const collection of materialCollections) {
+      expect(collection.seedLabels).toEqual(
+        expectedSeeds[collection.id as keyof typeof expectedSeeds],
+      );
+      expect(collection.id).toBe(collection.label);
+      expect(collection.label).toMatch(/^[0-9a-f]{8}$/u);
+      for (const seedLabel of collection.seedLabels) {
         expect(seedLabel.normalize("NFC")).toBe(seedLabel);
       }
     }
   });
 
-  it("keeps all supplied seeds unresolved without material attachments", () => {
+  it("records one ordered curation decision for every seed", () => {
+    expect(collectionSeedCuration).toHaveLength(68);
+
     for (const collection of materialCollections) {
-      expect(collection.materialIds).toEqual([]);
-      expect(collection.unresolvedSeeds).toEqual(collection.seedLabels);
+      const records = collectionSeedCuration.filter(
+        ({ collectionId }) => collectionId === collection.id,
+      );
+      expect(records.map(({ seedLabel }) => seedLabel)).toEqual(
+        collection.seedLabels,
+      );
+      expect(records.map(({ seedIndex }) => seedIndex)).toEqual(
+        collection.seedLabels.map((_, index) => index),
+      );
+      expect(records.every(({ rationale }) => rationale.length > 20)).toBe(
+        true,
+      );
     }
   });
 
-  it("contains only neutral manifest fields", () => {
+  it("represents all curation states without loading non-resolved seeds", () => {
+    expect(new Set(collectionSeedCuration.map(({ state }) => state))).toEqual(
+      new Set(["resolved", "ambiguous", "unresolved", "excluded-with-reason"]),
+    );
+
     for (const collection of materialCollections) {
-      expect(Object.keys(collection).sort()).toEqual([
-        "id",
-        "label",
-        "materialIds",
-        "seedLabels",
-        "unresolvedSeeds",
-      ]);
-      expect(JSON.stringify(collection)).not.toMatch(/[./\\]/u);
+      const records = collectionSeedCuration.filter(
+        ({ collectionId }) => collectionId === collection.id,
+      );
+      const resolvedIds = records.flatMap((record) =>
+        record.state === "resolved" && record.materialId
+          ? [record.materialId]
+          : [],
+      );
+      const unresolvedSeeds = records.flatMap((record) =>
+        record.state === "unresolved" || record.state === "ambiguous"
+          ? [record.seedLabel]
+          : [],
+      );
+
+      expect(collection.materialIds).toEqual(Array.from(new Set(resolvedIds)));
+      expect(collection.unresolvedSeeds).toEqual(unresolvedSeeds);
+      expect(collection.materialIds).toHaveLength(2);
     }
+  });
+
+  it("reuses canonical records across collection memberships", () => {
+    expect(neutralPresetMaterialIds).toEqual({
+      "12d8ba7d": [
+        SCIENTIFIC_MATERIAL_IDS.silicon,
+        SCIENTIFIC_MATERIAL_IDS.quartz,
+      ],
+      "499e563f": [
+        SCIENTIFIC_MATERIAL_IDS.zinc,
+        SCIENTIFIC_MATERIAL_IDS.hydrogen,
+      ],
+      "86a2fa56": [
+        SCIENTIFIC_MATERIAL_IDS.zinc,
+        SCIENTIFIC_MATERIAL_IDS.hydrogen,
+      ],
+      e14f067b: [
+        SCIENTIFIC_MATERIAL_IDS.silicon,
+        SCIENTIFIC_MATERIAL_IDS.hydrogen,
+      ],
+    });
+
+    const carbonDecision = collectionSeedCuration.find(
+      ({ collectionId, seedLabel }) =>
+        collectionId === "86a2fa56" && seedLabel === "C",
+    );
+    expect(carbonDecision).toMatchObject({
+      state: "ambiguous",
+      candidateMaterialIds: [SCIENTIFIC_MATERIAL_IDS.diamond],
+    });
+    expect(neutralPresetMaterialIds["86a2fa56"]).not.toContain(
+      SCIENTIFIC_MATERIAL_IDS.diamond,
+    );
   });
 });
 
 describe("comparison preset metadata", () => {
-  it("defines stable IDs, labels, kinds, and collection membership", () => {
-    expect(comparisonPresets).toEqual([
-      {
-        id: "bi-mg",
-        label: "Bi × Mg",
-        kind: "cross-collection",
-        collectionIds: ["bismuth", "magnesium"],
-      },
+  it("defines the five named presets and Custom in display order", () => {
+    expect(
+      comparisonPresets.map(({ id, label, kind }) => ({ id, label, kind })),
+    ).toEqual([
+      { id: "bi-mg", label: "Bi × Mg", kind: "cross-collection" },
       {
         id: "12d8ba7d",
         label: "12d8ba7d",
         kind: "within-collection",
-        collectionIds: ["12d8ba7d"],
       },
       {
         id: "499e563f",
         label: "499e563f",
         kind: "within-collection",
-        collectionIds: ["499e563f"],
       },
       {
         id: "86a2fa56",
         label: "86a2fa56",
         kind: "within-collection",
-        collectionIds: ["86a2fa56"],
       },
       {
         id: "e14f067b",
         label: "e14f067b",
         kind: "within-collection",
-        collectionIds: ["e14f067b"],
       },
-      {
-        id: "custom",
-        label: "Custom",
-        kind: "custom",
-        collectionIds: [],
-      },
+      { id: "custom", label: "Custom", kind: "custom" },
     ]);
   });
 
-  it("does not attach extra context metadata", () => {
-    for (const preset of comparisonPresets) {
-      expect(Object.keys(preset).sort()).toEqual([
-        "collectionIds",
-        "id",
-        "kind",
-        "label",
-      ]);
+  it("loads only each collection's resolved canonical materials", () => {
+    for (const preset of comparisonPresets.slice(1, 5)) {
+      expect(preset.defaultMaterialIds).toEqual(
+        neutralPresetMaterialIds[
+          preset.id as keyof typeof neutralPresetMaterialIds
+        ],
+      );
+      expect(preset.defaultMaterialIds).toHaveLength(2);
     }
+    expect(comparisonPresets.at(-1)?.defaultMaterialIds).toEqual([]);
   });
 });
