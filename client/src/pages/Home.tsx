@@ -1148,6 +1148,7 @@ export default function Home() {
     const activeMaterialAId = selectedPair ? biMgMaterialIdByName.get(selectedPair.bi) : undefined;
     const activeMaterialBId = selectedPair ? biMgMaterialIdByName.get(selectedPair.mg) : undefined;
     return {
+      schemaVersion: "2.0.0",
       corpusVersion: CORPUS_VERSION,
       presetId: biMgPreset.id,
       selectedMaterials: biMgMaterialPhases,
@@ -1156,6 +1157,7 @@ export default function Home() {
       toleranceCm1,
       minimumParticipants: 2,
       propertyFilters: [],
+      propertyFilterLogic: "all",
       pairwiseMatches: filteredPairwiseMatches,
       sharedBands: [],
       electrodynamicAnnotations,

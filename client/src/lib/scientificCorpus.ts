@@ -456,8 +456,7 @@ const spectraByMaterial: Readonly<Record<string, RamanSpectrum>> = {
     label: "Molecular hydrogen Q(1) fundamental line",
     modes: [
       mode(hydrogenId, "q1-1-0", 4155.25379, "src-hydrogen-lamperti-2023", {
-        symmetry: "Q(1)",
-        assignment: "Fundamental 1-0 rovibrational transition",
+        assignment: "Q(1) fundamental 1-0 rovibrational transition",
         uncertaintyCm1: 0.00001,
       }),
     ],

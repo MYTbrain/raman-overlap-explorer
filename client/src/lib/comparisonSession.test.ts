@@ -143,6 +143,7 @@ function match(
     deltaCm1: -2,
     absoluteDeltaCm1: 2,
     centerShiftCm1: 101,
+    electrodynamicAnnotationReferences: [],
   };
 }
 

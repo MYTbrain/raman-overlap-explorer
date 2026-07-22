@@ -84,6 +84,11 @@ describe("pairwise matching", () => {
       ["l-100", "r-115", -15, 15, 107.5],
       ["l-130", "r-115", 15, 15, 122.5],
     ]);
+    expect(
+      matches.every(
+        (match) => match.electrodynamicAnnotationReferences.length === 0,
+      ),
+    ).toBe(true);
   });
 
   it("excludes a difference just outside the tolerance", () => {
@@ -216,6 +221,7 @@ describe("shared-band clustering", () => {
 
     expect(bands).toHaveLength(2);
     expect(bands[0].participantCount).toBe(3);
+    expect(bands[0].totalSelectedMaterialCount).toBe(3);
     expect(bands[0].participatingMaterialIds).toEqual(["a", "b", "c"]);
     expect(
       bands[0].representatives.map((representative) => representative.mode.id),
@@ -231,6 +237,24 @@ describe("shared-band clustering", () => {
       "mode C",
     ]);
     expect(bands[0].sourceIds).toEqual(["source-a", "source-shared"]);
+    expect(bands[0].electrodynamicAnnotationReferences).toEqual([]);
+  });
+
+  it("reports the unique complete selection size independently of participation", () => {
+    const bands = clusterSharedBands(
+      ["a", "b", "a", "c", "d"],
+      [mode("a", "a-100", 100), mode("b", "b-100", 100)],
+      0,
+      2,
+    );
+
+    expect(bands).toHaveLength(1);
+    expect(bands[0]).toMatchObject({
+      participantCount: 2,
+      totalSelectedMaterialCount: 4,
+      participatingMaterialIds: ["a", "b"],
+      electrodynamicAnnotationReferences: [],
+    });
   });
 
   it("honors the minimum-participant threshold", () => {

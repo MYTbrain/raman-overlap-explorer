@@ -152,6 +152,11 @@ export interface ElectrodynamicProperty {
 
 export type MaterialPair = readonly [materialAId: string, materialBId: string];
 
+export interface ElectrodynamicAnnotationReference {
+  readonly materialId: string;
+  readonly propertyRecordIds: readonly string[];
+}
+
 export interface ComparisonSession {
   readonly presetId?: string;
   readonly selectedMaterialIds: readonly string[];
@@ -173,6 +178,7 @@ export interface PairwiseModeMatch {
   readonly deltaCm1: number;
   readonly absoluteDeltaCm1: number;
   readonly centerShiftCm1: number;
+  readonly electrodynamicAnnotationReferences: readonly ElectrodynamicAnnotationReference[];
 }
 
 export interface PairwiseMatchSummary {
@@ -197,11 +203,13 @@ export interface SharedBand {
   readonly maximumShiftCm1: number;
   readonly spreadCm1: number;
   readonly participantCount: number;
+  readonly totalSelectedMaterialCount: number;
   readonly participatingMaterialIds: readonly string[];
   readonly representatives: readonly SharedBandRepresentative[];
   readonly symmetries: readonly string[];
   readonly assignments: readonly string[];
   readonly sourceIds: readonly string[];
+  readonly electrodynamicAnnotationReferences: readonly ElectrodynamicAnnotationReference[];
 }
 
 function compareText(left: string, right: string): number {
@@ -386,6 +394,7 @@ export function computePairwiseMatches(
             deltaCm1,
             absoluteDeltaCm1,
             centerShiftCm1: (modeA.shiftCm1 + modeB.shiftCm1) / 2,
+            electrodynamicAnnotationReferences: [],
           });
         }
       }
@@ -524,6 +533,7 @@ function chooseRepresentatives(
 
 function buildSharedBand(
   representatives: readonly SharedBandRepresentative[],
+  totalSelectedMaterialCount: number,
 ): SharedBand {
   const shifts = representatives.map(
     (representative) => representative.mode.shiftCm1,
@@ -545,6 +555,7 @@ function buildSharedBand(
     maximumShiftCm1,
     spreadCm1: maximumShiftCm1 - minimumShiftCm1,
     participantCount: representatives.length,
+    totalSelectedMaterialCount,
     participatingMaterialIds,
     representatives,
     symmetries: representatives.flatMap(({ mode }) =>
@@ -558,6 +569,7 @@ function buildSharedBand(
         mode.sourceId ? [mode.sourceId] : [],
       ),
     ),
+    electrodynamicAnnotationReferences: [],
   };
 }
 
@@ -626,7 +638,7 @@ export function clusterSharedBands(
     const representatives = chooseRepresentatives(windowModes, materialOrder);
     if (representatives.length < minimumParticipants) continue;
 
-    const band = buildSharedBand(representatives);
+    const band = buildSharedBand(representatives, materialOrder.length);
     const representativeKey = JSON.stringify(
       representatives.map(({ materialId, mode }) => [materialId, mode.id]),
     );

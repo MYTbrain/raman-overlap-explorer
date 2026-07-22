@@ -47,6 +47,7 @@ const match: PairwiseModeMatch = {
   deltaCm1: -4,
   absoluteDeltaCm1: 4,
   centerShiftCm1: 102,
+  electrodynamicAnnotationReferences: [],
 };
 const sharedBand: SharedBand = {
   id: "band-1",
@@ -55,6 +56,7 @@ const sharedBand: SharedBand = {
   maximumShiftCm1: 104,
   spreadCm1: 4,
   participantCount: 2,
+  totalSelectedMaterialCount: 2,
   participatingMaterialIds: [materialA.id, materialB.id],
   representatives: [
     { materialId: materialA.id, mode: modeA },
@@ -63,12 +65,14 @@ const sharedBand: SharedBand = {
   symmetries: [],
   assignments: [],
   sourceIds: ["source-1"],
+  electrodynamicAnnotationReferences: [],
 };
 
 function exportInput(
   overrides: Partial<ComparisonExportInput> = {},
 ): ComparisonExportInput {
   return {
+    schemaVersion: "2.0.0",
     corpusVersion: "corpus-1",
     presetId: "preset-1",
     selectedMaterials: [materialA, materialB],
@@ -85,6 +89,7 @@ function exportInput(
         unit: "unit-1",
       },
     ],
+    propertyFilterLogic: "all",
     pairwiseMatches: [match],
     sharedBands: [sharedBand],
     sourceIds: ["source-1"],
@@ -98,6 +103,7 @@ describe("comparison export payload", () => {
     const payload = buildComparisonExportPayload(exportInput());
 
     expect(payload).toMatchObject({
+      schemaVersion: "2.0.0",
       corpusVersion: "corpus-1",
       presetId: "preset-1",
       selectedMaterials: [
@@ -108,6 +114,7 @@ describe("comparison export payload", () => {
       frequencyRangeCm1: { minimum: 50, maximum: 500 },
       toleranceCm1: 8,
       minimumParticipants: 2,
+      propertyFilterLogic: "all",
       sourceIds: ["source-1"],
       generatedAt: "2026-01-02T03:04:05.000Z",
     });
@@ -126,13 +133,19 @@ describe("comparison export payload", () => {
     );
   });
 
-  it("keeps per-match electrodynamic annotations in JSON and CSV exports", () => {
+  it("keeps match and shared-band electrodynamic annotations in JSON and CSV exports", () => {
     const electrodynamicAnnotations = {
       "match-1": [
         {
           propertyId: "property-1",
           assessment: "annotation-1",
           values: [1, 2, null],
+        },
+      ],
+      "band-1": [
+        {
+          propertyId: "property-2",
+          assessment: "shared-band-annotation",
         },
       ],
     } as const;
@@ -143,6 +156,11 @@ describe("comparison export payload", () => {
     ).toEqual(electrodynamicAnnotations);
     expect(serializeComparisonCsv(input)).toContain(
       escapeCsvField(JSON.stringify(electrodynamicAnnotations["match-1"])),
+    );
+    expect(serializeComparisonCsv(input)).toContain(
+      escapeCsvField(
+        JSON.stringify({ "band-1": electrodynamicAnnotations["band-1"] }),
+      ),
     );
   });
 });
@@ -177,7 +195,7 @@ describe("comparison CSV export", () => {
     expect(rows[1].startsWith("metadata,")).toBe(true);
     expect(rows[1]).toContain("corpus-1,preset-1");
     expect(rows[2]).toBe("");
-    expect(rows[0].split(",")).toHaveLength(42);
+    expect(rows[0].split(",")).toHaveLength(45);
     expect(rows[1].endsWith(",".repeat(27))).toBe(true);
   });
 });

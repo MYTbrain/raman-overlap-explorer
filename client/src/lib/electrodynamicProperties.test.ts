@@ -18,6 +18,7 @@ import {
   type StructuredElectrodynamicProperty,
 } from "./electrodynamicProperties";
 import { biMgMaterialIdByName } from "./biMgPreset";
+import { modeInsights } from "./electroData";
 
 const materialIds = ["material-a", "material-b", "material-c", "material-d"];
 
@@ -207,6 +208,23 @@ describe("electrodynamic property registry", () => {
             record.propertyType === "electrical-class" &&
             record.categoricalValue === "Insulator",
         ),
+    ).toBe(true);
+  });
+
+  it("retains every frequency-specific legacy insight with its range and severity", () => {
+    const expectedInsightCount = Object.values(modeInsights).flat().length;
+    const retainedInsights = structuredElectrodynamicProperties.filter(
+      ({ legacyContext }) => legacyContext === "mode-insight",
+    );
+
+    expect(retainedInsights).toHaveLength(expectedInsightCount);
+    expect(
+      retainedInsights.every(
+        ({ modeRangeCm1, severity }) =>
+          modeRangeCm1 !== undefined &&
+          modeRangeCm1[0] <= modeRangeCm1[1] &&
+          severity !== undefined,
+      ),
     ).toBe(true);
   });
 });

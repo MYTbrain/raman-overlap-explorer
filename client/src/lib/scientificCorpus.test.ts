@@ -93,6 +93,17 @@ describe("versioned scientific corpus", () => {
     }
   });
 
+  it("keeps the hydrogen Q(1) transition label out of the symmetry field", () => {
+    const spectrum = scientificSpectra.find(
+      ({ materialId }) => materialId === SCIENTIFIC_MATERIAL_IDS.hydrogen,
+    );
+    const transition = spectrum?.modes.find(({ id }) => id.endsWith(":q1-1-0"));
+
+    expect(spectrum?.label).toContain("Q(1)");
+    expect(transition?.assignment).toContain("Q(1)");
+    expect(transition?.symmetry).toBeUndefined();
+  });
+
   it("links spectra and modes to known evidence records", () => {
     expect(scientificSpectra).toHaveLength(scientificMaterials.length);
     expect(scientificModes).toHaveLength(8);

@@ -3,6 +3,7 @@ import type {
   MaterialPhase,
   PairwiseModeMatch,
   PropertyFilter,
+  PropertyFilterLogic,
   SharedBand,
 } from "./comparisonEngine";
 
@@ -20,10 +21,11 @@ export type JsonValue =
   | { readonly [key: string]: JsonValue };
 
 export type ElectrodynamicAnnotations = Readonly<
-  Record<PairwiseModeMatch["id"], readonly JsonValue[]>
+  Record<string, readonly JsonValue[]>
 >;
 
 export interface ComparisonExportInput {
+  readonly schemaVersion: string;
   readonly corpusVersion: string;
   readonly presetId: string;
   readonly selectedMaterials: readonly MaterialPhase[];
@@ -32,6 +34,7 @@ export interface ComparisonExportInput {
   readonly toleranceCm1: number;
   readonly minimumParticipants: number;
   readonly propertyFilters: readonly PropertyFilter[];
+  readonly propertyFilterLogic: PropertyFilterLogic;
   readonly pairwiseMatches: readonly PairwiseModeMatch[];
   readonly sharedBands: readonly SharedBand[];
   readonly electrodynamicAnnotations?: ElectrodynamicAnnotations;
@@ -41,6 +44,7 @@ export interface ComparisonExportInput {
 }
 
 export interface ComparisonExportPayload {
+  readonly schemaVersion: string;
   readonly corpusVersion: string;
   readonly presetId: string;
   readonly selectedMaterials: readonly ExportMaterialReference[];
@@ -52,6 +56,7 @@ export interface ComparisonExportPayload {
   readonly toleranceCm1: number;
   readonly minimumParticipants: number;
   readonly propertyFilters: readonly PropertyFilter[];
+  readonly propertyFilterLogic: PropertyFilterLogic;
   readonly pairwiseMatches: readonly PairwiseModeMatch[];
   readonly sharedBands: readonly SharedBand[];
   readonly electrodynamicAnnotations: ElectrodynamicAnnotations;
@@ -70,6 +75,7 @@ export function buildComparisonExportPayload(
   }
 
   return {
+    schemaVersion: input.schemaVersion,
     corpusVersion: input.corpusVersion,
     presetId: input.presetId,
     selectedMaterials: input.selectedMaterials.map(({ id, name }) => ({
@@ -84,6 +90,7 @@ export function buildComparisonExportPayload(
     toleranceCm1: input.toleranceCm1,
     minimumParticipants: input.minimumParticipants,
     propertyFilters: [...input.propertyFilters],
+    propertyFilterLogic: input.propertyFilterLogic,
     pairwiseMatches: [...input.pairwiseMatches],
     sharedBands: [...input.sharedBands],
     electrodynamicAnnotations,
@@ -94,6 +101,7 @@ export function buildComparisonExportPayload(
 
 const CSV_COLUMNS = [
   "record_type",
+  "schema_version",
   "corpus_version",
   "preset_id",
   "generated_at",
@@ -106,8 +114,10 @@ const CSV_COLUMNS = [
   "tolerance_cm_1",
   "minimum_participants",
   "property_filters_json",
+  "property_filter_logic",
   "source_ids",
   "shared_bands_json",
+  "shared_band_annotations_json",
   "match_id",
   "electrodynamic_annotations_json",
   "material_a_id",
@@ -154,6 +164,7 @@ function serializeCsvRow(values: readonly CsvValue[]): string {
 
 function metadataCells(payload: ComparisonExportPayload): CsvValue[] {
   return [
+    payload.schemaVersion,
     payload.corpusVersion,
     payload.presetId,
     payload.generatedAt,
@@ -166,8 +177,17 @@ function metadataCells(payload: ComparisonExportPayload): CsvValue[] {
     payload.toleranceCm1,
     payload.minimumParticipants,
     JSON.stringify(payload.propertyFilters),
+    payload.propertyFilterLogic,
     JSON.stringify(payload.sourceIds),
     JSON.stringify(payload.sharedBands),
+    JSON.stringify(
+      Object.fromEntries(
+        payload.sharedBands.map(({ id }) => [
+          id,
+          payload.electrodynamicAnnotations[id] ?? [],
+        ]),
+      ),
+    ),
   ];
 }
 

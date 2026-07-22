@@ -32,6 +32,8 @@ export interface StructuredElectrodynamicProperty
   readonly legacyLabel?: string;
   readonly legacyValueText?: string;
   readonly legacyContext?: "descriptive-card" | "mode-insight";
+  readonly modeRangeCm1?: readonly [minimumCm1: number, maximumCm1: number];
+  readonly severity?: "high" | "medium" | "low";
 }
 
 export interface PropertyFilterResult {
@@ -453,10 +455,9 @@ function buildLegacyStructuredProperties(): StructuredElectrodynamicProperty[] {
     if (!materialId) continue;
 
     insights.forEach((insight, insightIndex) => {
-      const propertyType = insightPropertyTypeByPhenomenon.get(
-        insight.phenomenon,
-      );
-      if (!propertyType) return;
+      const propertyType =
+        insightPropertyTypeByPhenomenon.get(insight.phenomenon) ??
+        `legacy-mode:${slug(insight.phenomenon)}`;
 
       records.push({
         id: `${materialId}:legacy-insight:${insightIndex + 1}:${slug(
@@ -472,6 +473,8 @@ function buildLegacyStructuredProperties(): StructuredElectrodynamicProperty[] {
         legacyLabel: insight.phenomenon,
         legacyValueText: insight.detail,
         legacyContext: "mode-insight",
+        modeRangeCm1: insight.freqRange,
+        severity: insight.severity,
       });
     });
   }
