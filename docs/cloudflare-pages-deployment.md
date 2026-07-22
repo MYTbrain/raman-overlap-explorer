@@ -22,14 +22,14 @@ The build must create `dist/public/index.html`, hashed assets under `dist/public
 
 In **Workers & Pages > Create > Pages > Connect to Git**, select this repository and set:
 
-| Setting | Value |
-| --- | --- |
-| Production branch | `main` (or the repository's protected release branch) |
-| Root directory | `/` |
-| Build command | `pnpm build` |
-| Build output directory | `dist/public` |
-| Node.js version | `22.16.0` |
-| pnpm version | `10.18.1` |
+| Setting                | Value                                                 |
+| ---------------------- | ----------------------------------------------------- |
+| Production branch      | `main` (or the repository's protected release branch) |
+| Root directory         | `/`                                                   |
+| Build command          | `pnpm build`                                          |
+| Build output directory | `dist/public`                                         |
+| Node.js version        | `22.16.0`                                             |
+| pnpm version           | `10.18.1`                                             |
 
 Set `NODE_VERSION=22.16.0` and `PNPM_VERSION=10.18.1` in both the Preview and Production build environments. The checked-in `.node-version` and `packageManager` entry provide the same pins for local tooling, but explicit Pages variables keep the build image deterministic.
 
@@ -38,7 +38,7 @@ There are currently no application environment variables. If a future browser fe
 The checked-in `wrangler.jsonc` mirrors the static output path for direct uploads and local Pages emulation. Git integration remains the normal release path. An authorized emergency direct upload can be made after the release check with:
 
 ```bash
-pnpm dlx wrangler@latest pages deploy --project-name raman-mode-explorer --branch <branch>
+pnpm dlx wrangler@latest pages deploy dist/public --project-name raman-mode-explorer --branch <branch>
 ```
 
 Do not add Pages Functions unless a future requirement genuinely needs server-side behavior; doing so changes routing and environment-variable semantics.
