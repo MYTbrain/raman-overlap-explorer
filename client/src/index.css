@@ -1,0 +1,245 @@
+/* Dark Lab Theme — Raman Mode Overlap Explorer
+   Design: Scientific instrument UI with spectral color gradients
+   Fonts: IBM Plex Serif (headings), IBM Plex Sans (body), IBM Plex Mono (data)
+*/
+
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Custom brand tokens */
+  --color-bi: var(--bi-accent);
+  --color-mg: var(--mg-accent);
+  --color-overlap: var(--overlap-accent);
+  --color-laser: var(--laser-line);
+}
+
+:root {
+  --radius: 0.5rem;
+
+  /* Dark Lab palette */
+  --background: oklch(0.12 0.012 250);
+  --foreground: oklch(0.92 0.005 250);
+  --card: oklch(0.17 0.012 250);
+  --card-foreground: oklch(0.92 0.005 250);
+  --popover: oklch(0.17 0.012 250);
+  --popover-foreground: oklch(0.92 0.005 250);
+  --primary: oklch(0.75 0.18 195);
+  --primary-foreground: oklch(0.10 0.01 250);
+  --secondary: oklch(0.22 0.012 250);
+  --secondary-foreground: oklch(0.85 0.005 250);
+  --muted: oklch(0.20 0.010 250);
+  --muted-foreground: oklch(0.60 0.015 250);
+  --accent: oklch(0.22 0.012 250);
+  --accent-foreground: oklch(0.92 0.005 250);
+  --destructive: oklch(0.65 0.22 25);
+  --destructive-foreground: oklch(0.98 0 0);
+  --border: oklch(1 0 0 / 0.10);
+  --input: oklch(1 0 0 / 0.12);
+  --ring: oklch(0.75 0.18 195);
+
+  /* Chart colors — spectral gradient */
+  --chart-1: oklch(0.72 0.20 280);  /* violet */
+  --chart-2: oklch(0.75 0.18 195);  /* cyan */
+  --chart-3: oklch(0.70 0.18 145);  /* green */
+  --chart-4: oklch(0.78 0.16 75);   /* amber */
+  --chart-5: oklch(0.70 0.22 25);   /* coral */
+
+  /* Sidebar */
+  --sidebar: oklch(0.14 0.012 250);
+  --sidebar-foreground: oklch(0.92 0.005 250);
+  --sidebar-primary: oklch(0.75 0.18 195);
+  --sidebar-primary-foreground: oklch(0.10 0.01 250);
+  --sidebar-accent: oklch(0.20 0.012 250);
+  --sidebar-accent-foreground: oklch(0.92 0.005 250);
+  --sidebar-border: oklch(1 0 0 / 0.08);
+  --sidebar-ring: oklch(0.75 0.18 195);
+
+  /* Brand-specific tokens */
+  --bi-accent: oklch(0.75 0.15 55);    /* amber — bismuth */
+  --mg-accent: oklch(0.70 0.18 145);   /* green — magnesium */
+  --overlap-accent: oklch(0.75 0.22 25); /* coral — overlap */
+  --laser-line: oklch(0.75 0.18 195);  /* cyan — laser */
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: 'IBM Plex Sans', system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  h1, h2, h3 {
+    font-family: 'IBM Plex Serif', Georgia, serif;
+    font-weight: 600;
+  }
+  code, .mono, .freq-value {
+    font-family: 'IBM Plex Mono', 'Courier New', monospace;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [type="button"]:not(:disabled),
+  [type="submit"]:not(:disabled),
+  a[href],
+  select:not(:disabled) {
+    @apply cursor-pointer;
+  }
+}
+
+@layer components {
+  .container {
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  .flex {
+    min-height: 0;
+    min-width: 0;
+  }
+
+  @media (min-width: 640px) {
+    .container {
+      padding-left: 1.5rem;
+      padding-right: 1.5rem;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .container {
+      padding-left: 2rem;
+      padding-right: 2rem;
+      max-width: 1400px;
+    }
+  }
+
+  /* Bismuth compound tag */
+  .bi-tag {
+    background: oklch(0.75 0.15 55 / 0.15);
+    border: 1px solid oklch(0.75 0.15 55 / 0.4);
+    color: oklch(0.85 0.12 55);
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  /* Magnesium compound tag */
+  .mg-tag {
+    background: oklch(0.70 0.18 145 / 0.15);
+    border: 1px solid oklch(0.70 0.18 145 / 0.4);
+    color: oklch(0.80 0.14 145);
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  /* Overlap highlight tag */
+  .overlap-tag {
+    background: oklch(0.75 0.22 25 / 0.15);
+    border: 1px solid oklch(0.75 0.22 25 / 0.4);
+    color: oklch(0.85 0.18 25);
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  /* Frequency value display */
+  .freq-badge {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 2px 8px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+
+  .freq-badge-bi {
+    background: oklch(0.75 0.15 55 / 0.2);
+    color: oklch(0.88 0.12 55);
+    border: 1px solid oklch(0.75 0.15 55 / 0.35);
+  }
+
+  .freq-badge-mg {
+    background: oklch(0.70 0.18 145 / 0.2);
+    color: oklch(0.85 0.14 145);
+    border: 1px solid oklch(0.70 0.18 145 / 0.35);
+  }
+
+  /* Panel card */
+  .panel {
+    background: oklch(0.17 0.012 250);
+    border: 1px solid oklch(1 0 0 / 0.08);
+    border-radius: 8px;
+  }
+
+  /* Laser glow effect for primary accent */
+  .laser-glow {
+    box-shadow: 0 0 12px oklch(0.75 0.18 195 / 0.3);
+  }
+
+  /* Scrollbar styling */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: oklch(0.14 0.012 250);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: oklch(0.30 0.015 250);
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: oklch(0.40 0.015 250);
+  }
+}
