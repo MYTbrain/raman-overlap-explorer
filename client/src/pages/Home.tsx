@@ -11,12 +11,26 @@ import { Slider } from "@/components/ui/slider";
 import {
   bismuthCompounds,
   magnesiumCompounds,
-  computeOverlaps,
   getOverlappingPairs,
   getFreqColor,
   TOLERANCE,
   type OverlapPair,
 } from "@/lib/ramanData";
+import {
+  biMgMaterialIdByName,
+  biMgMaterialById,
+  biMgMaterialPhases,
+  biMgPreset,
+  biMgSpectra,
+  computeBiMgMatches,
+  projectBiMgMatch,
+} from "@/lib/biMgPreset";
+import {
+  buildComparisonExportPayload,
+  serializeComparisonCsv,
+  type ComparisonExportInput,
+  type ElectrodynamicAnnotations,
+} from "@/lib/comparisonExports";
 import {
   ScatterChart,
   Scatter,
@@ -36,8 +50,20 @@ import {
   getInsightsForOverlap,
 } from "@/lib/electroData";
 
-const allOverlaps = computeOverlaps(TOLERANCE);
-const pairSummary = getOverlappingPairs(allOverlaps);
+const ALL_COMPOUNDS = [...bismuthCompounds, ...magnesiumCompounds];
+const CORPUS_VERSION = "bi-mg-curated-v1";
+const DATA_FREQUENCY_MAX = Math.ceil(
+  Math.max(...ALL_COMPOUNDS.flatMap((compound) => compound.modes.map((mode) => mode.freq))) / 50
+) * 50;
+
+function getAxisTicks([minimum, maximum]: [number, number]) {
+  const span = Math.max(1, maximum - minimum);
+  const step = span <= 300 ? 50 : span <= 700 ? 100 : 200;
+  const first = Math.ceil(minimum / step) * step;
+  const ticks: number[] = [];
+  for (let tick = first; tick <= maximum; tick += step) ticks.push(tick);
+  return ticks;
+}
 
 // ─── Instrument Panel Wrapper ──────────────────────────────────────────────────
 function InstrumentPanel({
@@ -120,23 +146,28 @@ function SpectralBarChart({
   selectedBi,
   selectedMg,
   highlights,
+  toleranceCm1,
+  frequencyRangeCm1,
 }: {
   selectedBi: string | null;
   selectedMg: string | null;
   highlights: OverlapPair[];
+  toleranceCm1: number;
+  frequencyRangeCm1: [number, number];
 }) {
-  const biCompounds = selectedBi
+  const materialsA = selectedBi
     ? bismuthCompounds.filter((c) => c.name === selectedBi)
     : bismuthCompounds;
-  const mgCompounds = selectedMg
+  const materialsB = selectedMg
     ? magnesiumCompounds.filter((c) => c.name === selectedMg)
     : magnesiumCompounds;
 
-  const highlightFreqs = new Set(highlights.flatMap((h) => [h.biFreq, h.mgFreq]));
-  const MAX_FREQ = 1150;
+  const highlightFreqs = new Set(highlights.flatMap((h) => [h.shiftACm1, h.shiftBCm1]));
   const CM_TO_THZ = 0.02998;
-
-  const axisTicks = [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100];
+  const [minimumFrequency, maximumFrequency] = frequencyRangeCm1;
+  const frequencySpan = Math.max(1, maximumFrequency - minimumFrequency);
+  const axisTicks = getAxisTicks(frequencyRangeCm1);
+  const positionForFrequency = (frequency: number) => ((frequency - minimumFrequency) / frequencySpan) * 100;
 
   return (
     <div className="space-y-2">
@@ -154,7 +185,7 @@ function SpectralBarChart({
           <div
             key={`cm-${tick}`}
             className="absolute flex flex-col items-center"
-            style={{ left: `${(tick / MAX_FREQ) * 100}%`, transform: "translateX(-50%)" }}
+            style={{ left: `${positionForFrequency(tick)}%`, transform: "translateX(-50%)" }}
           >
             <div style={{ width: 1, height: 6, background: "oklch(1 0 0 / 0.2)", marginTop: 2 }} />
             <span className="text-[9px] font-mono" style={{ color: "oklch(0.5 0.01 250)", marginTop: 1 }}>
@@ -167,7 +198,7 @@ function SpectralBarChart({
           <div
             key={`thz-${tick}`}
             className="absolute flex flex-col items-center"
-            style={{ left: `${(tick / MAX_FREQ) * 100}%`, transform: "translateX(-50%)", bottom: 0 }}
+            style={{ left: `${positionForFrequency(tick)}%`, transform: "translateX(-50%)", bottom: 0 }}
           >
             <span className="text-[9px] font-mono" style={{ color: "oklch(0.75 0.18 195 / 0.6)", marginBottom: 1 }}>
               {(tick * CM_TO_THZ).toFixed(1)}
@@ -207,7 +238,7 @@ function SpectralBarChart({
           Bismuth Compounds
         </div>
         <div className="py-1 space-y-0.5">
-          {biCompounds.map((compound) => (
+          {materialsA.map((compound) => (
             <div key={compound.name} className="flex items-center gap-2 px-2">
               <div
                 className="text-[11px] text-right shrink-0 w-24 font-mono truncate"
@@ -220,9 +251,9 @@ function SpectralBarChart({
                 className="relative flex-1 h-4 rounded-sm overflow-hidden"
                 style={{ background: "oklch(0.12 0.01 250)" }}
               >
-                {compound.modes.map((mode) => {
+                {compound.modes.filter((mode) => mode.freq >= minimumFrequency && mode.freq <= maximumFrequency).map((mode) => {
                   const isHighlighted = highlightFreqs.has(mode.freq);
-                  const left = (mode.freq / MAX_FREQ) * 100;
+                  const left = positionForFrequency(mode.freq);
                   return (
                     <div
                       key={mode.freq}
@@ -262,7 +293,7 @@ function SpectralBarChart({
           Magnesium Compounds
         </div>
         <div className="py-1 space-y-0.5">
-          {mgCompounds.map((compound) => (
+          {materialsB.map((compound) => (
             <div key={compound.name} className="flex items-center gap-2 px-2">
               <div
                 className="text-[11px] text-right shrink-0 w-24 font-mono truncate"
@@ -275,9 +306,9 @@ function SpectralBarChart({
                 className="relative flex-1 h-4 rounded-sm overflow-hidden"
                 style={{ background: "oklch(0.12 0.01 250)" }}
               >
-                {compound.modes.map((mode) => {
+                {compound.modes.filter((mode) => mode.freq >= minimumFrequency && mode.freq <= maximumFrequency).map((mode) => {
                   const isHighlighted = highlightFreqs.has(mode.freq);
-                  const left = (mode.freq / MAX_FREQ) * 100;
+                  const left = positionForFrequency(mode.freq);
                   return (
                     <div
                       key={mode.freq}
@@ -312,7 +343,7 @@ function SpectralBarChart({
         </div>
         <div className="flex items-center gap-1.5">
           <div className="w-4 h-0.5" style={{ background: "#fb923c", boxShadow: "0 0 5px #fb923c" }} />
-          <span>Overlap ±{TOLERANCE} cm⁻¹</span>
+          <span>Overlap ±{toleranceCm1} cm⁻¹</span>
         </div>
       </div>
     </div>
@@ -323,9 +354,11 @@ function SpectralBarChart({
 function OverlapMatrix({
   onSelectPair,
   selectedPair,
+  overlaps,
 }: {
   onSelectPair: (bi: string, mg: string) => void;
   selectedPair: { bi: string; mg: string } | null;
+  overlaps: OverlapPair[];
 }) {
   const matrix = useMemo(() => {
     const m: Record<string, Record<string, number>> = {};
@@ -335,11 +368,11 @@ function OverlapMatrix({
         m[bi.name][mg.name] = 0;
       }
     }
-    for (const ov of allOverlaps) {
-      m[ov.biCompound][ov.mgCompound]++;
+    for (const ov of overlaps) {
+      m[ov.materialAName][ov.materialBName]++;
     }
     return m;
-  }, []);
+  }, [overlaps]);
 
   const maxCount = Math.max(...Object.values(matrix).flatMap((row) => Object.values(row)));
 
@@ -436,19 +469,21 @@ function OverlapMatrix({
 }
 
 // ─── Scatter Plot ──────────────────────────────────────────────────────────────
-function OverlapScatterPlot({ overlaps }: { overlaps: OverlapPair[] }) {
+function OverlapScatterPlot({ overlaps, frequencyRangeCm1 }: { overlaps: OverlapPair[]; frequencyRangeCm1: [number, number] }) {
   const CM_TO_THZ = 0.02998; // Conversion factor: cm⁻¹ to THz
+  const axisTicks = getAxisTicks(frequencyRangeCm1);
+  const thzTicks = axisTicks.map((tick) => tick * CM_TO_THZ);
   
   const data = overlaps.map((ov) => ({
-    x: ov.biFreq,
-    y: ov.mgFreq,
-    xTHz: ov.biFreq * CM_TO_THZ,
-    yTHz: ov.mgFreq * CM_TO_THZ,
-    biCompound: ov.biCompound,
-    mgCompound: ov.mgCompound,
-    delta: ov.deltaFreq,
-    biSym: ov.biSymmetry,
-    mgSym: ov.mgSymmetry,
+    x: ov.shiftACm1,
+    y: ov.shiftBCm1,
+    xTHz: ov.shiftACm1 * CM_TO_THZ,
+    yTHz: ov.shiftBCm1 * CM_TO_THZ,
+    materialAName: ov.materialAName,
+    materialBName: ov.materialBName,
+    delta: ov.deltaCm1,
+    biSym: ov.symmetryA,
+    mgSym: ov.symmetryB,
   }));
 
   const CustomTooltip = ({ active, payload }: any) => {
@@ -465,7 +500,7 @@ function OverlapScatterPlot({ overlaps }: { overlaps: OverlapPair[] }) {
           }}
         >
           <div className="font-semibold" style={{ color: "#fb923c" }}>
-            {d.biCompound} ↔ {d.mgCompound}
+            {d.materialAName} ↔ {d.materialBName}
           </div>
           <div className="font-mono" style={{ color: "#fbbf24" }}>
             Bi: {d.x} cm⁻¹ = {d.xTHz.toFixed(2)} THz ({d.biSym})
@@ -489,7 +524,7 @@ function OverlapScatterPlot({ overlaps }: { overlaps: OverlapPair[] }) {
         <XAxis
           type="number"
           dataKey="x"
-          domain={[0, 1150]}
+          domain={frequencyRangeCm1}
           name="Bi frequency"
           label={{
             value: "Bi compound frequency (cm⁻¹ / THz)",
@@ -503,12 +538,12 @@ function OverlapScatterPlot({ overlaps }: { overlaps: OverlapPair[] }) {
           tick={{ fill: "oklch(0.45 0.01 250)", fontSize: 9, fontFamily: "'IBM Plex Mono', monospace" }}
           tickLine={{ stroke: "oklch(1 0 0 / 0.08)" }}
           axisLine={{ stroke: "oklch(1 0 0 / 0.12)" }}
-          ticks={[0, 200, 400, 600, 800, 1000]}
+          ticks={axisTicks}
         />
         <YAxis
           type="number"
           dataKey="y"
-          domain={[0, 1150]}
+          domain={frequencyRangeCm1}
           name="Mg frequency"
           label={{
             value: "Mg compound frequency (cm⁻¹ / THz)",
@@ -523,12 +558,12 @@ function OverlapScatterPlot({ overlaps }: { overlaps: OverlapPair[] }) {
           tick={{ fill: "oklch(0.70 0.18 145 / 0.8)", fontSize: 9, fontFamily: "'IBM Plex Mono', monospace" }}
           tickLine={{ stroke: "oklch(0.70 0.18 145 / 0.15)" }}
           axisLine={{ stroke: "oklch(0.70 0.18 145 / 0.2)" }}
-          ticks={[0, 200, 400, 600, 800, 1000]}
+          ticks={axisTicks}
         />
         <YAxis
           yAxisId="right"
           type="number"
-          domain={[0, 1150 * CM_TO_THZ]}
+          domain={frequencyRangeCm1.map((value) => value * CM_TO_THZ)}
           orientation="right"
           label={{
             value: "Mg frequency (THz / cm⁻¹)",
@@ -543,10 +578,10 @@ function OverlapScatterPlot({ overlaps }: { overlaps: OverlapPair[] }) {
           tick={{ fill: "oklch(0.75 0.18 195 / 0.7)", fontSize: 9, fontFamily: "'IBM Plex Mono', monospace" }}
           tickLine={{ stroke: "oklch(0.75 0.18 195 / 0.15)" }}
           axisLine={{ stroke: "oklch(0.75 0.18 195 / 0.2)" }}
-          ticks={[0, 5, 10, 15, 20, 25, 30, 35]}
+          ticks={thzTicks}
         />
         <ReferenceLine
-          segment={[{ x: 0, y: 0 }, { x: 1150, y: 1150 }]}
+          segment={[{ x: frequencyRangeCm1[0], y: frequencyRangeCm1[0] }, { x: frequencyRangeCm1[1], y: frequencyRangeCm1[1] }]}
           stroke="oklch(0.75 0.22 25 / 0.25)"
           strokeDasharray="4 4"
         />
@@ -612,23 +647,23 @@ function OverlapTable({ overlaps }: { overlaps: OverlapPair[] }) {
                   border: "1px solid oklch(0.75 0.15 55 / 0.25)",
                 }}
               >
-                {ov.biCompound}
+                {ov.materialAName}
               </span>
             </td>
             <td className="p-2 text-right">
               <span
                 className="font-mono font-semibold text-[12px]"
-                style={{ color: getFreqColor(ov.biFreq) }}
+                style={{ color: getFreqColor(ov.shiftACm1) }}
               >
-                {ov.biFreq}
+                {ov.shiftACm1}
               </span>
             </td>
             <td className="p-2 text-center">
               <span className="font-mono text-[11px]" style={{ color: "oklch(0.65 0.01 250)" }}>
-                {ov.biSymmetry}
+                {ov.symmetryA}
               </span>
-              <div className="text-[10px] max-w-[110px] mx-auto truncate" style={{ color: "oklch(0.40 0.01 250)" }} title={ov.biAssignment}>
-                {ov.biAssignment}
+              <div className="text-[10px] max-w-[110px] mx-auto truncate" style={{ color: "oklch(0.40 0.01 250)" }} title={ov.assignmentA}>
+                {ov.assignmentA}
               </div>
             </td>
             <td className="p-2 text-center">
@@ -640,23 +675,23 @@ function OverlapTable({ overlaps }: { overlaps: OverlapPair[] }) {
                   border: "1px solid oklch(0.75 0.22 25 / 0.25)",
                 }}
               >
-                {ov.deltaFreq > 0 ? "+" : ""}{ov.deltaFreq}
+                {ov.deltaCm1 > 0 ? "+" : ""}{ov.deltaCm1}
               </span>
             </td>
             <td className="p-2 text-center">
               <span className="font-mono text-[11px]" style={{ color: "oklch(0.65 0.01 250)" }}>
-                {ov.mgSymmetry}
+                {ov.symmetryB}
               </span>
-              <div className="text-[10px] max-w-[110px] mx-auto truncate" style={{ color: "oklch(0.40 0.01 250)" }} title={ov.mgAssignment}>
-                {ov.mgAssignment}
+              <div className="text-[10px] max-w-[110px] mx-auto truncate" style={{ color: "oklch(0.40 0.01 250)" }} title={ov.assignmentB}>
+                {ov.assignmentB}
               </div>
             </td>
             <td className="p-2">
               <span
                 className="font-mono font-semibold text-[12px]"
-                style={{ color: getFreqColor(ov.mgFreq) }}
+                style={{ color: getFreqColor(ov.shiftBCm1) }}
               >
-                {ov.mgFreq}
+                {ov.shiftBCm1}
               </span>
             </td>
             <td className="p-2">
@@ -668,7 +703,7 @@ function OverlapTable({ overlaps }: { overlaps: OverlapPair[] }) {
                   border: "1px solid oklch(0.70 0.18 145 / 0.25)",
                 }}
               >
-                {ov.mgCompound}
+                {ov.materialBName}
               </span>
             </td>
           </tr>
@@ -679,16 +714,16 @@ function OverlapTable({ overlaps }: { overlaps: OverlapPair[] }) {
 }
 
 // ─── Compound Detail Panel ─────────────────────────────────────────────────────
-function CompoundDetail({ name, onClose }: { name: string; onClose: () => void }) {
+function CompoundDetail({ name, onClose, overlaps }: { name: string; onClose: () => void; overlaps: OverlapPair[] }) {
   const compound = [...bismuthCompounds, ...magnesiumCompounds].find((c) => c.name === name);
   if (!compound) return null;
 
-  const isBi = compound.family === "bismuth";
-  const compoundOverlaps = allOverlaps.filter(
-    (ov) => ov.biCompound === name || ov.mgCompound === name
+  const isBi = compound.collectionIds.includes("bismuth");
+  const compoundOverlaps = overlaps.filter(
+    (ov) => ov.materialAName === name || ov.materialBName === name
   );
   const overlappingFreqs = new Set(
-    compoundOverlaps.map((ov) => (isBi ? ov.biFreq : ov.mgFreq))
+    compoundOverlaps.map((ov) => (isBi ? ov.shiftACm1 : ov.shiftBCm1))
   );
 
   return (
@@ -797,8 +832,8 @@ function ElectrodynamicPanel({
   // Build mode-level electrodynamic cards from current overlaps
   const modeCards = useMemo(() => {
     return overlaps.map(ov => {
-      const biInsights = getInsightsForOverlap(ov.biCompound, ov.biFreq);
-      const mgInsights = getInsightsForOverlap(ov.mgCompound, ov.mgFreq);
+      const biInsights = getInsightsForOverlap(ov.materialAName, ov.shiftACm1);
+      const mgInsights = getInsightsForOverlap(ov.materialBName, ov.shiftBCm1);
       return { overlap: ov, biInsights, mgInsights };
     }).filter(c => c.biInsights.length > 0 || c.mgInsights.length > 0);
   }, [overlaps]);
@@ -824,7 +859,7 @@ function ElectrodynamicPanel({
           <ScrollArea className="h-[380px]">
             <div className="space-y-2 pr-3">
               {modeCards.map((card, idx) => {
-                const avgFreq = (card.overlap.biFreq + card.overlap.mgFreq) / 2;
+                const avgFreq = (card.overlap.shiftACm1 + card.overlap.shiftBCm1) / 2;
                 return (
                   <div
                     key={idx}
@@ -838,7 +873,7 @@ function ElectrodynamicPanel({
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-[11px] font-semibold" style={{ color: getFreqColor(avgFreq) }}>
-                          {card.overlap.biFreq} cm⁻¹
+                          {card.overlap.shiftACm1} cm⁻¹
                         </span>
                         <span className="text-[10px]" style={{ color: "oklch(0.35 0.01 250)" }}>≈</span>
                         <span className="font-mono text-[10px]" style={{ color: "oklch(0.55 0.01 250)" }}>
@@ -846,9 +881,9 @@ function ElectrodynamicPanel({
                         </span>
                       </div>
                       <div className="flex items-center gap-2 text-[10px] font-mono">
-                        <span style={{ color: "oklch(0.80 0.12 55)" }}>{card.overlap.biCompound}</span>
+                        <span style={{ color: "oklch(0.80 0.12 55)" }}>{card.overlap.materialAName}</span>
                         <span style={{ color: "oklch(0.30 0.01 250)" }}>↔</span>
-                        <span style={{ color: "oklch(0.78 0.14 145)" }}>{card.overlap.mgCompound}</span>
+                        <span style={{ color: "oklch(0.78 0.14 145)" }}>{card.overlap.materialBName}</span>
                       </div>
                     </div>
 
@@ -1030,30 +1065,52 @@ export default function Home() {
   const [selectedPair, setSelectedPair] = useState<{ bi: string; mg: string } | null>(null);
   const [activeTab, setActiveTab] = useState<"spectral" | "matrix" | "scatter" | "table" | "electro">("spectral");
   const [detailCompound, setDetailCompound] = useState<string | null>(null);
-  const [freqRange, setFreqRange] = useState<[number, number]>([0, 1150]);
+  const [toleranceCm1, setToleranceCm1] = useState(TOLERANCE);
+  const [freqRange, setFreqRange] = useState<[number, number]>([0, DATA_FREQUENCY_MAX]);
+  const allPairwiseMatches = useMemo(() => computeBiMgMatches(toleranceCm1), [toleranceCm1]);
+  const allOverlaps = useMemo(() => allPairwiseMatches
+    .map(projectBiMgMatch)
+    .sort((left, right) => left.materialAName.localeCompare(right.materialAName) || left.shiftACm1 - right.shiftACm1), [allPairwiseMatches]);
+  const pairSummary = useMemo(() => getOverlappingPairs(allOverlaps), [allOverlaps]);
 
   const filteredOverlaps = useMemo(() => {
     let result = allOverlaps;
     if (selectedPair) {
       result = result.filter(
-        (ov) => ov.biCompound === selectedPair.bi && ov.mgCompound === selectedPair.mg
+        (ov) => ov.materialAName === selectedPair.bi && ov.materialBName === selectedPair.mg
       );
     } else {
       result = result.filter(
         (ov) =>
-          (!selectedBi || ov.biCompound === selectedBi) &&
-          (!selectedMg || ov.mgCompound === selectedMg)
+          (!selectedBi || ov.materialAName === selectedBi) &&
+          (!selectedMg || ov.materialBName === selectedMg)
       );
     }
     // Apply frequency range filter
     result = result.filter(
       (ov) => {
-        const avgFreq = (ov.biFreq + ov.mgFreq) / 2;
+        const avgFreq = (ov.shiftACm1 + ov.shiftBCm1) / 2;
         return avgFreq >= freqRange[0] && avgFreq <= freqRange[1];
       }
     );
     return result;
-  }, [selectedBi, selectedMg, selectedPair, freqRange]);
+  }, [allOverlaps, selectedBi, selectedMg, selectedPair, freqRange]);
+
+  const filteredPairwiseMatches = useMemo(() => {
+    const selectedMaterialAId = selectedBi ? biMgMaterialIdByName.get(selectedBi) : undefined;
+    const selectedMaterialBId = selectedMg ? biMgMaterialIdByName.get(selectedMg) : undefined;
+    const activeMaterialAId = selectedPair ? biMgMaterialIdByName.get(selectedPair.bi) : undefined;
+    const activeMaterialBId = selectedPair ? biMgMaterialIdByName.get(selectedPair.mg) : undefined;
+    return allPairwiseMatches.filter((match) => {
+      if (selectedPair) {
+        if (match.materialAId !== activeMaterialAId || match.materialBId !== activeMaterialBId) return false;
+      } else if (
+        (selectedMaterialAId && match.materialAId !== selectedMaterialAId) ||
+        (selectedMaterialBId && match.materialBId !== selectedMaterialBId)
+      ) return false;
+      return match.centerShiftCm1 >= freqRange[0] && match.centerShiftCm1 <= freqRange[1];
+    });
+  }, [allPairwiseMatches, selectedBi, selectedMg, selectedPair, freqRange]);
 
   const handleSelectPair = (bi: string, mg: string) => {
     if (selectedPair?.bi === bi && selectedPair?.mg === mg) {
@@ -1074,57 +1131,72 @@ export default function Home() {
   };
 
   // ─── Export Handlers ──────────────────────────────────────────────────────────
-  // ─── Export Handlers ──────────────────────────────────────────────────────────
+  const electrodynamicAnnotations = useMemo<ElectrodynamicAnnotations>(() => {
+    const annotations: Record<string, Array<{ materialId: string; phenomenon: string; severity: string; detail: string }>> = {};
+    for (const match of filteredPairwiseMatches) {
+      const materialA = biMgMaterialById.get(match.materialAId);
+      const materialB = biMgMaterialById.get(match.materialBId);
+      annotations[match.id] = [
+        ...(materialA ? getInsightsForOverlap(materialA.name, match.modeA.shiftCm1).map((insight) => ({ materialId: materialA.id, phenomenon: insight.phenomenon, severity: insight.severity, detail: insight.detail })) : []),
+        ...(materialB ? getInsightsForOverlap(materialB.name, match.modeB.shiftCm1).map((insight) => ({ materialId: materialB.id, phenomenon: insight.phenomenon, severity: insight.severity, detail: insight.detail })) : []),
+      ];
+    }
+    return annotations;
+  }, [filteredPairwiseMatches]);
+
+  const comparisonExportBase = useMemo<Omit<ComparisonExportInput, "generatedAt">>(() => {
+    const activeMaterialAId = selectedPair ? biMgMaterialIdByName.get(selectedPair.bi) : undefined;
+    const activeMaterialBId = selectedPair ? biMgMaterialIdByName.get(selectedPair.mg) : undefined;
+    return {
+      corpusVersion: CORPUS_VERSION,
+      presetId: biMgPreset.id,
+      selectedMaterials: biMgMaterialPhases,
+      activePair: activeMaterialAId && activeMaterialBId ? [activeMaterialAId, activeMaterialBId] : undefined,
+      frequencyRangeCm1: freqRange,
+      toleranceCm1,
+      minimumParticipants: 2,
+      propertyFilters: [],
+      pairwiseMatches: filteredPairwiseMatches,
+      sharedBands: [],
+      electrodynamicAnnotations,
+      sourceIds: [],
+    };
+  }, [electrodynamicAnnotations, filteredPairwiseMatches, freqRange, selectedPair, toleranceCm1]);
+
   const handleExportCSV = useCallback(() => {
-    const header = "Bi Compound,Bi Formula,Bi Freq (cm-1),Bi Freq (THz),Bi Symmetry,Bi Assignment,Mg Compound,Mg Formula,Mg Freq (cm-1),Mg Freq (THz),Mg Symmetry,Mg Assignment,Delta (cm-1),Electrodynamic Insight (Bi),Electrodynamic Insight (Mg)";
-    const rows = filteredOverlaps.map(ov => {
-      const biIns = getInsightsForOverlap(ov.biCompound, ov.biFreq).map(i => i.phenomenon + " [" + i.severity + "]").join("; ") || "-";
-      const mgIns = getInsightsForOverlap(ov.mgCompound, ov.mgFreq).map(i => i.phenomenon + " [" + i.severity + "]").join("; ") || "-";
-      return [ov.biCompound, ov.biFormula, ov.biFreq, (ov.biFreq * 0.02998).toFixed(3), ov.biSymmetry, '"' + ov.biAssignment + '"',
-        ov.mgCompound, ov.mgFormula, ov.mgFreq, (ov.mgFreq * 0.02998).toFixed(3), ov.mgSymmetry, '"' + ov.mgAssignment + '"',
-        ov.deltaFreq, '"' + biIns + '"', '"' + mgIns + '"'].join(",");
-    });
-    const csv = [header, ...rows].join("\n");
+    const csv = serializeComparisonCsv({ ...comparisonExportBase, generatedAt: new Date().toISOString() });
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url; a.download = "raman_overlaps.csv"; a.click();
     URL.revokeObjectURL(url);
-  }, [filteredOverlaps]);
+  }, [comparisonExportBase]);
 
   const handleExportJSON = useCallback(() => {
     const data = {
-      metadata: { title: "Raman Mode Overlap Explorer", tolerance_cm1: TOLERANCE, generated: new Date().toISOString(), total_overlaps: filteredOverlaps.length },
-      overlaps: filteredOverlaps.map(ov => ({
-        bi: { compound: ov.biCompound, formula: ov.biFormula, freq_cm1: ov.biFreq, freq_thz: +(ov.biFreq * 0.02998).toFixed(3), symmetry: ov.biSymmetry, assignment: ov.biAssignment },
-        mg: { compound: ov.mgCompound, formula: ov.mgFormula, freq_cm1: ov.mgFreq, freq_thz: +(ov.mgFreq * 0.02998).toFixed(3), symmetry: ov.mgSymmetry, assignment: ov.mgAssignment },
-        delta_cm1: ov.deltaFreq,
-        electrodynamics: {
-          bi_insights: getInsightsForOverlap(ov.biCompound, ov.biFreq).map(i => ({ phenomenon: i.phenomenon, severity: i.severity, detail: i.detail })),
-          mg_insights: getInsightsForOverlap(ov.mgCompound, ov.mgFreq).map(i => ({ phenomenon: i.phenomenon, severity: i.severity, detail: i.detail })),
-        },
-      })),
-      compounds: {
-        bismuth: bismuthCompounds.map(c => ({ name: c.name, formula: c.formula, modes: c.modes, electrodynamics: electroProperties[c.name] || [] })),
-        magnesium: magnesiumCompounds.map(c => ({ name: c.name, formula: c.formula, modes: c.modes, electrodynamics: electroProperties[c.name] || [] })),
-      },
+      title: "Raman Mode Overlap Explorer",
+      ...buildComparisonExportPayload({ ...comparisonExportBase, generatedAt: new Date().toISOString() }),
+      materials: biMgMaterialPhases.map((material) => ({ ...material, electrodynamics: electroProperties[material.name] || [] })),
+      spectra: biMgSpectra,
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url; a.download = "raman_overlaps.json"; a.click();
     URL.revokeObjectURL(url);
-  }, [filteredOverlaps]);
+  }, [comparisonExportBase]);
 
   const handleDownloadOffline = useCallback(() => {
     // Serialize all data for embedding in the offline HTML
     const serialized = JSON.stringify({
+      META: buildComparisonExportPayload({ ...comparisonExportBase, generatedAt: new Date().toISOString() }),
       BC: bismuthCompounds.map(c => ({ name: c.name, formula: c.formula, modes: c.modes })),
       MC: magnesiumCompounds.map(c => ({ name: c.name, formula: c.formula, modes: c.modes })),
       OV: allOverlaps,
       MI: modeInsights,
       EP: electroProperties,
-      TOL: TOLERANCE,
+      TOL: toleranceCm1,
+      MAX_FREQ: DATA_FREQUENCY_MAX,
     });
 
     // Build offline HTML using array join to avoid template literal nesting issues
@@ -1167,8 +1239,8 @@ export default function Home() {
     parts.push('<div class="filter-bar">');
     parts.push('<div><label>Bi Compound</label><br/><select id="filterBi"><option value="">All Bismuth</option></select></div>');
     parts.push('<div><label>Mg Compound</label><br/><select id="filterMg"><option value="">All Magnesium</option></select></div>');
-    parts.push('<div><label>Min Freq (cm\u207b\u00b9)</label><br/><input type="number" id="filterMin" value="0" min="0" max="1150" style="width:70px"/></div>');
-    parts.push('<div><label>Max Freq (cm\u207b\u00b9)</label><br/><input type="number" id="filterMax" value="1150" min="0" max="1150" style="width:70px"/></div>');
+    parts.push('<div><label>Min Freq (cm\u207b\u00b9)</label><br/><input type="number" id="filterMin" value="0" min="0" max="' + DATA_FREQUENCY_MAX + '" style="width:70px"/></div>');
+    parts.push('<div><label>Max Freq (cm\u207b\u00b9)</label><br/><input type="number" id="filterMax" value="' + DATA_FREQUENCY_MAX + '" min="0" max="' + DATA_FREQUENCY_MAX + '" style="width:70px"/></div>');
     parts.push('</div>');
     parts.push('<div class="tabs">');
     parts.push('<div class="tab active" data-tab="overlaps">Mode Overlaps</div>');
@@ -1183,7 +1255,7 @@ export default function Home() {
     parts.push('</div>');
     parts.push('<script>');
     parts.push('const D=' + serialized + ';');
-    parts.push('const {BC,MC,OV,MI,EP,TOL}=D;');
+    parts.push('const {BC,MC,OV,MI,EP,TOL,MAX_FREQ}=D;');
     parts.push('document.getElementById("stat-overlaps").textContent=OV.length;');
     parts.push('document.getElementById("stat-bi").textContent=BC.length;');
     parts.push('document.getElementById("stat-mg").textContent=MC.length;');
@@ -1194,10 +1266,10 @@ export default function Home() {
     parts.push('document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));document.querySelectorAll(".panel").forEach(x=>x.classList.remove("active"));t.classList.add("active");document.getElementById("panel-"+t.dataset.tab).classList.add("active");}));');
     parts.push('function gI(c,f){return(MI[c]||[]).filter(i=>f>=i.freqRange[0]&&f<=i.freqRange[1]);}');
     parts.push('function render(){');
-    parts.push('const bi=selBi.value,mg=selMg.value,min=+document.getElementById("filterMin").value||0,max=+document.getElementById("filterMax").value||1150;');
-    parts.push('const f=OV.filter(ov=>{if(bi&&ov.biCompound!==bi)return false;if(mg&&ov.mgCompound!==mg)return false;const avg=(ov.biFreq+ov.mgFreq)/2;return avg>=min&&avg<=max;});');
-    parts.push('document.getElementById("overlap-tbody").innerHTML=f.map(ov=>"<tr><td class=\'bi\'>"+ov.biCompound+"</td><td class=\'freq\'>"+ov.biFreq+"</td><td class=\'freq\'>"+(ov.biFreq*0.02998).toFixed(2)+"</td><td>"+ov.biSymmetry+" "+ov.biAssignment+"</td><td class=\'mg\'>"+ov.mgCompound+"</td><td class=\'freq\'>"+ov.mgFreq+"</td><td class=\'freq\'>"+(ov.mgFreq*0.02998).toFixed(2)+"</td><td>"+ov.mgSymmetry+" "+ov.mgAssignment+"</td><td class=\'freq\'>"+ov.deltaFreq+"</td></tr>").join("");');
-    parts.push('document.getElementById("electro-content").innerHTML=f.map(ov=>{const b=gI(ov.biCompound,ov.biFreq),m=gI(ov.mgCompound,ov.mgFreq);if(!b.length&&!m.length)return"";return"<div class=\'insight-card\'><h4><span class=\'bi\'>"+ov.biCompound+"</span> ("+ov.biFreq+" cm\u207b\u00b9 / "+(ov.biFreq*0.02998).toFixed(2)+" THz) \u2194 <span class=\'mg\'>"+ov.mgCompound+"</span> ("+ov.mgFreq+" cm\u207b\u00b9 / "+(ov.mgFreq*0.02998).toFixed(2)+" THz)</h4>"+[...b,...m].map(i=>"<p><span class=\'severity-"+i.severity+"\'>["+i.severity.toUpperCase()+"]</span> <strong>"+i.phenomenon+"</strong> \u2014 "+i.detail+"</p>").join("")+"</div>";}).filter(Boolean).join("");');
+    parts.push('const bi=selBi.value,mg=selMg.value,min=+document.getElementById("filterMin").value||0,max=+document.getElementById("filterMax").value||MAX_FREQ;');
+    parts.push('const f=OV.filter(ov=>{if(bi&&ov.materialAName!==bi)return false;if(mg&&ov.materialBName!==mg)return false;const avg=(ov.shiftACm1+ov.shiftBCm1)/2;return avg>=min&&avg<=max;});');
+    parts.push('document.getElementById("overlap-tbody").innerHTML=f.map(ov=>"<tr><td class=\'bi\'>"+ov.materialAName+"</td><td class=\'freq\'>"+ov.shiftACm1+"</td><td class=\'freq\'>"+(ov.shiftACm1*0.02998).toFixed(2)+"</td><td>"+ov.symmetryA+" "+ov.assignmentA+"</td><td class=\'mg\'>"+ov.materialBName+"</td><td class=\'freq\'>"+ov.shiftBCm1+"</td><td class=\'freq\'>"+(ov.shiftBCm1*0.02998).toFixed(2)+"</td><td>"+ov.symmetryB+" "+ov.assignmentB+"</td><td class=\'freq\'>"+ov.deltaCm1+"</td></tr>").join("");');
+    parts.push('document.getElementById("electro-content").innerHTML=f.map(ov=>{const b=gI(ov.materialAName,ov.shiftACm1),m=gI(ov.materialBName,ov.shiftBCm1);if(!b.length&&!m.length)return"";return"<div class=\'insight-card\'><h4><span class=\'bi\'>"+ov.materialAName+"</span> ("+ov.shiftACm1+" cm\u207b\u00b9 / "+(ov.shiftACm1*0.02998).toFixed(2)+" THz) \u2194 <span class=\'mg\'>"+ov.materialBName+"</span> ("+ov.shiftBCm1+" cm\u207b\u00b9 / "+(ov.shiftBCm1*0.02998).toFixed(2)+" THz)</h4>"+[...b,...m].map(i=>"<p><span class=\'severity-"+i.severity+"\'>["+i.severity.toUpperCase()+"]</span> <strong>"+i.phenomenon+"</strong> \u2014 "+i.detail+"</p>").join("")+"</div>";}).filter(Boolean).join("");');
     parts.push('}');
     parts.push('document.getElementById("compounds-content").innerHTML=[...BC,...MC].map(c=>{const p=EP[c.name];if(!p)return"";return"<div class=\'compound-section\'><h3>"+c.name+" ("+c.formula+")</h3>"+p.map(x=>"<div class=\'prop-row\'><span class=\'prop-name\'>"+x.property+"</span><span class=\'prop-val\'>"+x.value+"</span><span class=\'prop-sig\'>"+x.significance+"</span></div>").join("")+"</div>";}).filter(Boolean).join("");');
     parts.push('selBi.addEventListener("change",render);selMg.addEventListener("change",render);');
@@ -1211,28 +1283,28 @@ export default function Home() {
     const a = document.createElement("a");
     a.href = url; a.download = "raman_overlap_explorer_offline.html"; a.click();
     URL.revokeObjectURL(url);
-  }, []);
+  }, [allOverlaps, comparisonExportBase, toleranceCm1]);
 
   const handlePrintView = useCallback(() => {
     const data = filteredOverlaps;
     const rows = data.map(ov =>
-      "<tr><td>" + ov.biCompound + "</td><td>" + ov.biFreq + "</td><td>" + (ov.biFreq * 0.02998).toFixed(2) +
-      "</td><td>" + ov.biSymmetry + " " + ov.biAssignment +
-      "</td><td>" + ov.mgCompound + "</td><td>" + ov.mgFreq + "</td><td>" + (ov.mgFreq * 0.02998).toFixed(2) +
-      "</td><td>" + ov.mgSymmetry + " " + ov.mgAssignment + "</td><td>" + ov.deltaFreq + "</td></tr>"
+      "<tr><td>" + ov.materialAName + "</td><td>" + ov.shiftACm1 + "</td><td>" + (ov.shiftACm1 * 0.02998).toFixed(2) +
+      "</td><td>" + ov.symmetryA + " " + ov.assignmentA +
+      "</td><td>" + ov.materialBName + "</td><td>" + ov.shiftBCm1 + "</td><td>" + (ov.shiftBCm1 * 0.02998).toFixed(2) +
+      "</td><td>" + ov.symmetryB + " " + ov.assignmentB + "</td><td>" + ov.deltaCm1 + "</td></tr>"
     ).join("\n");
 
     const insightCards = data.map(ov => {
-      const biIns = getInsightsForOverlap(ov.biCompound, ov.biFreq);
-      const mgIns = getInsightsForOverlap(ov.mgCompound, ov.mgFreq);
+      const biIns = getInsightsForOverlap(ov.materialAName, ov.shiftACm1);
+      const mgIns = getInsightsForOverlap(ov.materialBName, ov.shiftBCm1);
       if (!biIns.length && !mgIns.length) return "";
       const cards = [...biIns, ...mgIns].map(ins =>
         '<div class="insight-card ' + ins.severity + '"><span class="insight-title">' + ins.phenomenon + '</span>' +
         '<span class="severity ' + ins.severity + '">' + ins.severity.toUpperCase() + '</span>' +
         '<div class="insight-detail">' + ins.detail + '</div></div>'
       ).join("\n");
-      return '<div class="section"><h3>' + ov.biCompound + " (" + ov.biFreq + " cm\u207b\u00b9 / " + (ov.biFreq * 0.02998).toFixed(2) + " THz) \u2194 " +
-        ov.mgCompound + " (" + ov.mgFreq + " cm\u207b\u00b9 / " + (ov.mgFreq * 0.02998).toFixed(2) + " THz)</h3>" + cards + "</div>";
+      return '<div class="section"><h3>' + ov.materialAName + " (" + ov.shiftACm1 + " cm\u207b\u00b9 / " + (ov.shiftACm1 * 0.02998).toFixed(2) + " THz) \u2194 " +
+        ov.materialBName + " (" + ov.shiftBCm1 + " cm\u207b\u00b9 / " + (ov.shiftBCm1 * 0.02998).toFixed(2) + " THz)</h3>" + cards + "</div>";
     }).filter(Boolean).join("\n");
 
     const compoundSections = [...bismuthCompounds, ...magnesiumCompounds].map(c => {
@@ -1266,7 +1338,7 @@ export default function Home() {
     printParts.push(".meta{font-family:'IBM Plex Mono',monospace;font-size:8pt;color:#888;margin-bottom:12pt}");
     printParts.push('@media print{body{padding:12pt}}</style></head><body>');
     printParts.push('<h1>Raman Mode Overlap Explorer</h1>');
-    printParts.push('<div class="meta">Bismuth vs. Magnesium Compounds \u00b7 \u00b1' + TOLERANCE + ' cm\u207b\u00b9 tolerance \u00b7 ' + data.length + ' overlapping modes \u00b7 Generated ' + new Date().toLocaleDateString() + '</div>');
+    printParts.push('<div class="meta">Bismuth vs. Magnesium Compounds \u00b7 \u00b1' + toleranceCm1 + ' cm\u207b\u00b9 tolerance \u00b7 ' + data.length + ' overlapping modes \u00b7 Generated ' + new Date().toLocaleDateString() + '</div>');
     printParts.push('<h2>1. Overlapping Mode Pairs</h2>');
     printParts.push('<table><thead><tr><th>Bi Compound</th><th>Bi Freq (cm\u207b\u00b9)</th><th>Bi Freq (THz)</th><th>Bi Mode</th><th>Mg Compound</th><th>Mg Freq (cm\u207b\u00b9)</th><th>Mg Freq (THz)</th><th>Mg Mode</th><th>\u0394</th></tr></thead><tbody>' + rows + '</tbody></table>');
     printParts.push('<h2>2. Electrodynamic Insights by Mode</h2>');
@@ -1279,7 +1351,7 @@ export default function Home() {
     const blob = new Blob([printHtml], { type: "text/html;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     window.open(url, "_blank");
-  }, [filteredOverlaps]);
+  }, [filteredOverlaps, toleranceCm1]);
 
 
   const tabs = [
@@ -1415,7 +1487,7 @@ export default function Home() {
               color: "oklch(0.75 0.18 195 / 0.8)",
             }}
           >
-            ±{TOLERANCE} cm⁻¹ tolerance
+            ±{toleranceCm1} cm⁻¹ tolerance
           </div>
         </div>
       </header>
@@ -1442,7 +1514,7 @@ export default function Home() {
                 </div>
                 <div className="space-y-px">
                   {bismuthCompounds.map((c) => {
-                    const overlapCount = allOverlaps.filter((ov) => ov.biCompound === c.name).length;
+                    const overlapCount = allOverlaps.filter((ov) => ov.materialAName === c.name).length;
                     const isActive = selectedBi === c.name;
                     return (
                       <button
@@ -1491,7 +1563,7 @@ export default function Home() {
                 </div>
                 <div className="space-y-px">
                   {magnesiumCompounds.map((c) => {
-                    const overlapCount = allOverlaps.filter((ov) => ov.mgCompound === c.name).length;
+                    const overlapCount = allOverlaps.filter((ov) => ov.materialBName === c.name).length;
                     const isActive = selectedMg === c.name;
                     return (
                       <button
@@ -1555,14 +1627,14 @@ export default function Home() {
             </div>
             {pairSummary.slice(0, 3).map((p) => (
               <button
-                key={`${p.biCompound}||${p.mgCompound}`}
-                onClick={() => handleSelectPair(p.biCompound, p.mgCompound)}
+                key={`${p.materialAName}||${p.materialBName}`}
+                onClick={() => handleSelectPair(p.materialAName, p.materialBName)}
                 className="w-full text-left transition-colors"
               >
                 <div className="flex items-center gap-1 text-[10px] font-mono">
-                  <span style={{ color: "oklch(0.75 0.12 55 / 0.8)" }}>{p.biCompound}</span>
+                  <span style={{ color: "oklch(0.75 0.12 55 / 0.8)" }}>{p.materialAName}</span>
                   <span style={{ color: "oklch(0.30 0.01 250)" }}>↔</span>
-                  <span style={{ color: "oklch(0.70 0.14 145 / 0.8)" }}>{p.mgCompound}</span>
+                  <span style={{ color: "oklch(0.70 0.14 145 / 0.8)" }}>{p.materialBName}</span>
                   <span style={{ color: "#fb923c", marginLeft: 2 }}>×{p.count}</span>
                 </div>
               </button>
@@ -1630,7 +1702,7 @@ export default function Home() {
             <ReadoutStat value={magnesiumCompounds.length} label="Magnesium Compounds Studied" color="#34d399" />
           </div>
 
-          {/* Frequency Range Slider */}
+          {/* Comparison controls */}
           <div
             className="rounded-sm px-4 py-3"
             style={{
@@ -1639,13 +1711,32 @@ export default function Home() {
             }}
           >
             <div className="flex items-center gap-4">
+              <label className="flex items-center gap-2 shrink-0" htmlFor="tolerance-cm1">
+                <span className="text-[10px] font-mono uppercase tracking-widest" style={{ color: "oklch(0.50 0.01 250)" }}>Tolerance</span>
+                <input
+                  id="tolerance-cm1"
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={toleranceCm1}
+                  onChange={(event) => {
+                    const nextTolerance = Number(event.target.value);
+                    if (Number.isFinite(nextTolerance) && nextTolerance >= 0) setToleranceCm1(nextTolerance);
+                  }}
+                  className="w-16 rounded-sm px-2 py-1 text-right font-mono text-[11px] outline-none"
+                  style={{ color: "oklch(0.85 0.12 55)", background: "oklch(0.11 0.012 250)", border: "1px solid oklch(0.75 0.15 55 / 0.3)" }}
+                />
+                <span className="font-mono text-[10px]" style={{ color: "oklch(0.50 0.01 250)" }}>cm⁻¹</span>
+              </label>
+              <div className="h-6 w-px" style={{ background: "oklch(1 0 0 / 0.08)" }} />
               <div className="text-[10px] font-mono uppercase tracking-widest shrink-0" style={{ color: "oklch(0.50 0.01 250)" }}>
                 Freq Range
               </div>
               <div className="flex-1">
                 <Slider
                   min={0}
-                  max={1150}
+                  max={DATA_FREQUENCY_MAX}
                   step={10}
                   value={freqRange}
                   onValueChange={(val) => setFreqRange(val as [number, number])}
@@ -1659,9 +1750,9 @@ export default function Home() {
                 <span className="font-mono text-[10px]" style={{ color: "oklch(0.50 0.01 250)" }}>
                   ({(freqRange[0] * 0.02998).toFixed(1)} – {(freqRange[1] * 0.02998).toFixed(1)} THz)
                 </span>
-                {(freqRange[0] !== 0 || freqRange[1] !== 1150) && (
+                {(freqRange[0] !== 0 || freqRange[1] !== DATA_FREQUENCY_MAX) && (
                   <button
-                    onClick={() => setFreqRange([0, 1150])}
+                    onClick={() => setFreqRange([0, DATA_FREQUENCY_MAX])}
                     className="text-[10px] font-mono px-1.5 py-0.5 rounded-sm transition-colors"
                     style={{
                       color: "oklch(0.75 0.18 195 / 0.7)",
@@ -1714,13 +1805,15 @@ export default function Home() {
             {activeTab === "spectral" && (
               <div>
                 <p className="text-[11px] mb-4" style={{ color: "oklch(0.50 0.01 250)" }}>
-                  Each vertical line represents a Raman-active mode. Lines with orange glow indicate frequencies within ±{TOLERANCE} cm⁻¹ of a mode in the paired family.
+                  Each vertical line represents a Raman-active mode. Lines with orange glow indicate frequencies within ±{toleranceCm1} cm⁻¹ of a mode in the paired family.
                   {selectedBi || selectedMg ? " Filtered to selected compound(s)." : " Click any compound in the sidebar to filter."}
                 </p>
                 <SpectralBarChart
                   selectedBi={selectedBi}
                   selectedMg={selectedMg}
                   highlights={filteredOverlaps}
+                  toleranceCm1={toleranceCm1}
+                  frequencyRangeCm1={freqRange}
                 />
               </div>
             )}
@@ -1728,9 +1821,9 @@ export default function Home() {
             {activeTab === "matrix" && (
               <div>
                 <p className="text-[11px] mb-4" style={{ color: "oklch(0.50 0.01 250)" }}>
-                  Number of overlapping Raman modes between each Bi–Mg compound pair (within ±{TOLERANCE} cm⁻¹). Intensity encodes count. Click any non-zero cell to filter.
+                  Number of overlapping Raman modes between each Bi–Mg compound pair (within ±{toleranceCm1} cm⁻¹). Intensity encodes count. Click any non-zero cell to filter.
                 </p>
-                <OverlapMatrix onSelectPair={handleSelectPair} selectedPair={selectedPair} />
+                <OverlapMatrix onSelectPair={handleSelectPair} selectedPair={selectedPair} overlaps={allOverlaps} />
               </div>
             )}
 
@@ -1740,43 +1833,43 @@ export default function Home() {
                   Each point is one overlapping mode pair. Points near the dashed diagonal indicate near-perfect frequency coincidence. Color encodes average frequency.
                   {filteredOverlaps.length < allOverlaps.length ? ` Showing ${filteredOverlaps.length} of ${allOverlaps.length} pairs.` : ""}
                 </p>
-                <OverlapScatterPlot overlaps={filteredOverlaps.length > 0 ? filteredOverlaps : allOverlaps} />
+                <OverlapScatterPlot overlaps={filteredOverlaps} frequencyRangeCm1={freqRange} />
               </div>
             )}
 
             {activeTab === "table" && (
               <div>
                 <p className="text-[11px] mb-3" style={{ color: "oklch(0.50 0.01 250)" }}>
-                  {filteredOverlaps.length > 0 && filteredOverlaps.length < allOverlaps.length
+                  {filteredOverlaps.length < allOverlaps.length
                     ? `${filteredOverlaps.length} filtered`
                     : allOverlaps.length}{" "}
-                  overlapping mode pairs. Δν = Bi frequency − Mg frequency. Tolerance: ±{TOLERANCE} cm⁻¹.
+                  overlapping mode pairs. Δν = Bi frequency − Mg frequency. Tolerance: ±{toleranceCm1} cm⁻¹.
                 </p>
                 <ScrollArea className="h-[460px]">
-                  <OverlapTable overlaps={filteredOverlaps.length > 0 ? filteredOverlaps : allOverlaps} />
+                  <OverlapTable overlaps={filteredOverlaps} />
                 </ScrollArea>
               </div>
             )}
 
             {activeTab === "electro" && (
-              <ElectrodynamicPanel selectedBi={selectedBi} selectedMg={selectedMg} selectedPair={selectedPair} overlaps={filteredOverlaps.length > 0 ? filteredOverlaps : allOverlaps} />
+              <ElectrodynamicPanel selectedBi={selectedBi} selectedMg={selectedMg} selectedPair={selectedPair} overlaps={filteredOverlaps} />
             )}
           </InstrumentPanel>
 
           {/* Compound detail */}
           {detailCompound && (
-            <CompoundDetail name={detailCompound} onClose={() => setDetailCompound(null)} />
+            <CompoundDetail name={detailCompound} onClose={() => setDetailCompound(null)} overlaps={allOverlaps} />
           )}
 
           {/* Top pairs grid */}
           <InstrumentPanel label="TOP PAIRS · BY OVERLAP COUNT" className="p-4">
             <div className="grid grid-cols-2 gap-2 mt-2">
               {pairSummary.slice(0, 8).map((pair) => {
-                const isSelected = selectedPair?.bi === pair.biCompound && selectedPair?.mg === pair.mgCompound;
+                const isSelected = selectedPair?.bi === pair.materialAName && selectedPair?.mg === pair.materialBName;
                 return (
                   <button
-                    key={`${pair.biCompound}||${pair.mgCompound}`}
-                    onClick={() => handleSelectPair(pair.biCompound, pair.mgCompound)}
+                    key={`${pair.materialAName}||${pair.materialBName}`}
+                    onClick={() => handleSelectPair(pair.materialAName, pair.materialBName)}
                     className="flex items-center justify-between p-2.5 rounded-sm text-left transition-all duration-150"
                     style={{
                       background: isSelected ? "oklch(0.75 0.22 25 / 0.08)" : "oklch(1 0 0 / 0.02)",
@@ -1786,21 +1879,21 @@ export default function Home() {
                     }}
                   >
                     <div className="flex items-center gap-2 min-w-0 font-mono text-[11px]">
-                      <span style={{ color: "oklch(0.80 0.12 55)" }}>{pair.biCompound}</span>
+                      <span style={{ color: "oklch(0.80 0.12 55)" }}>{pair.materialAName}</span>
                       <span style={{ color: "oklch(0.30 0.01 250)" }}>↔</span>
-                      <span style={{ color: "oklch(0.78 0.14 145)" }}>{pair.mgCompound}</span>
+                      <span style={{ color: "oklch(0.78 0.14 145)" }}>{pair.materialBName}</span>
                     </div>
                     <div className="flex items-center gap-1 shrink-0 ml-3">
                       {pair.overlaps.map((ov) => (
                         <span
-                          key={ov.biFreq}
+                          key={ov.shiftACm1}
                           className="font-mono text-[10px] px-1 rounded-sm"
                           style={{
-                            color: getFreqColor((ov.biFreq + ov.mgFreq) / 2),
-                            background: `${getFreqColor((ov.biFreq + ov.mgFreq) / 2)}18`,
+                            color: getFreqColor((ov.shiftACm1 + ov.shiftBCm1) / 2),
+                            background: `${getFreqColor((ov.shiftACm1 + ov.shiftBCm1) / 2)}18`,
                           }}
                         >
-                          {ov.biFreq}
+                          {ov.shiftACm1}
                         </span>
                       ))}
                     </div>
@@ -1813,7 +1906,7 @@ export default function Home() {
           {/* Methodology */}
           <InstrumentPanel label="METHODOLOGY · SOURCES" className="p-4">
             <p className="text-[11px] leading-relaxed mt-2" style={{ color: "oklch(0.45 0.01 250)" }}>
-              Raman mode frequencies were compiled from peer-reviewed literature (2008–2025). Two modes are classified as overlapping when their frequencies fall within ±{TOLERANCE} cm⁻¹ — consistent with typical Raman instrument resolution and natural linewidth broadening. Key references: Raman spectroscopy of BiVO₄ (Edinburgh Instruments, 2025); BiFeO₃ multiferroic Raman modes (Yuan et al., IOP, 2019); Bi₂S₃ quantum dots (ACS J. Phys. Chem., 2014); Bi₂Te₃ nanoplatelets (Nanoscale Advances, 2023); MgCO₃ magnesite (HPSTAR, 2019); Mg₂SiO₄ forsterite (Am. Mineral., 1991); MgAl₂O₄ spinel (Semantic Scholar, 2008); MgTiO₃ ilmenite (J. Appl. Phys., 2008); MgO nanoparticles (RSC Advances, 2023).
+              Raman mode frequencies were compiled from peer-reviewed literature (2008–2025). The active comparison uses a configurable ±{toleranceCm1} cm⁻¹ tolerance; the Bi × Mg preset defaults to ±{TOLERANCE} cm⁻¹. Key references: Raman spectroscopy of BiVO₄ (Edinburgh Instruments, 2025); BiFeO₃ multiferroic Raman modes (Yuan et al., IOP, 2019); Bi₂S₃ quantum dots (ACS J. Phys. Chem., 2014); Bi₂Te₃ nanoplatelets (Nanoscale Advances, 2023); MgCO₃ magnesite (HPSTAR, 2019); Mg₂SiO₄ forsterite (Am. Mineral., 1991); MgAl₂O₄ spinel (Semantic Scholar, 2008); MgTiO₃ ilmenite (J. Appl. Phys., 2008); MgO nanoparticles (RSC Advances, 2023).
             </p>
           </InstrumentPanel>
         </main>

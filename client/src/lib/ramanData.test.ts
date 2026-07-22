@@ -102,8 +102,8 @@ describe("Bi × Mg Raman regression baseline", () => {
         (magnesium) =>
           overlaps.filter(
             (overlap) =>
-              overlap.biCompound === bismuth.name &&
-              overlap.mgCompound === magnesium.name,
+              overlap.materialAName === bismuth.name &&
+              overlap.materialBName === magnesium.name,
           ).length,
       ),
     );
@@ -130,10 +130,10 @@ describe("Bi × Mg Raman regression baseline", () => {
   it("preserves the two exact-frequency matches", () => {
     const exactMatches = computeOverlaps(0)
       .map((overlap) => [
-        overlap.biCompound,
-        overlap.biFreq,
-        overlap.mgCompound,
-        overlap.mgFreq,
+        overlap.materialAName,
+        overlap.shiftACm1,
+        overlap.materialBName,
+        overlap.shiftBCm1,
       ])
       .sort();
 
@@ -147,15 +147,30 @@ describe("Bi × Mg Raman regression baseline", () => {
 
   it("keeps signed and absolute frequency differences consistent", () => {
     for (const overlap of computeOverlaps()) {
-      expect(overlap.deltaFreq).toBe(overlap.biFreq - overlap.mgFreq);
-      expect(overlap.absDelta).toBe(Math.abs(overlap.deltaFreq));
-      expect(overlap.absDelta).toBeLessThanOrEqual(TOLERANCE);
+      expect(overlap.deltaCm1).toBe(overlap.shiftACm1 - overlap.shiftBCm1);
+      expect(overlap.absoluteDeltaCm1).toBe(Math.abs(overlap.deltaCm1));
+      expect(overlap.absoluteDeltaCm1).toBeLessThanOrEqual(TOLERANCE);
     }
   });
 
   it("preserves the canonical complete match set", async () => {
     const canonicalMatches = computeOverlaps()
-      .map((overlap) => JSON.stringify(overlap))
+      .map((overlap) =>
+        JSON.stringify({
+          biCompound: overlap.materialAName,
+          biFormula: overlap.materialAFormula,
+          biFreq: overlap.shiftACm1,
+          biSymmetry: overlap.symmetryA,
+          biAssignment: overlap.assignmentA,
+          mgCompound: overlap.materialBName,
+          mgFormula: overlap.materialBFormula,
+          mgFreq: overlap.shiftBCm1,
+          mgSymmetry: overlap.symmetryB,
+          mgAssignment: overlap.assignmentB,
+          deltaFreq: overlap.deltaCm1,
+          absDelta: overlap.absoluteDeltaCm1,
+        }),
+      )
       .sort()
       .join("\n");
 
