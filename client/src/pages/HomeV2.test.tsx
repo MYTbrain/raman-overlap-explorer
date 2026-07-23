@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import HomeV2 from "./HomeV2";
 
 describe("v2 explorer shell", () => {
@@ -35,5 +35,23 @@ describe("v2 explorer shell", () => {
     expect(markup).toContain("Magnesium compounds");
     expect(markup).toMatch(/BiFeO₃<\/span>[\s\S]*?↔<\/span>[\s\S]*?Mg₂SiO₄/);
     expect(markup).not.toContain("fuchsia");
+  });
+
+  it("starts a new browser workspace on the strongest available pair", () => {
+    vi.stubGlobal("window", {
+      localStorage: { getItem: () => null },
+    });
+
+    try {
+      const markup = renderToStaticMarkup(<HomeV2 />);
+      expect(markup).toMatch(
+        /title="Show the strongest active pair involving BiFeO₃" class="[^"]*bg-white\/\[0\.045\]/,
+      );
+      expect(markup).toMatch(
+        /title="Show the strongest active pair involving Mg₂SiO₄" class="[^"]*bg-white\/\[0\.045\]/,
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

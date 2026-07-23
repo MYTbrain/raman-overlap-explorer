@@ -171,12 +171,12 @@ function freshWorkspace(): ComparisonWorkspaceState {
 
 function restoreWorkspace(): ComparisonWorkspaceState {
   if (typeof window === "undefined") return freshWorkspace();
-  return restoreComparisonWorkspace(
-    window.localStorage.getItem(STORAGE_KEY),
-    sessionCatalog,
-    "bi-mg",
-    { frequencyRangeCm1: defaultBiMgRange, minimumParticipants: 2 },
-  ).state;
+  const storedWorkspace = window.localStorage.getItem(STORAGE_KEY);
+  if (!storedWorkspace) return freshWorkspace();
+  return restoreComparisonWorkspace(storedWorkspace, sessionCatalog, "bi-mg", {
+    frequencyRangeCm1: defaultBiMgRange,
+    minimumParticipants: 2,
+  }).state;
 }
 
 function normalizeParticipantThreshold(
