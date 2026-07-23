@@ -2,11 +2,13 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type KeyboardEvent,
 } from "react";
 import {
   AlertTriangle,
+  CheckCircle2,
   Database,
   Download,
   FileCode2,
@@ -23,7 +25,8 @@ import {
   ScatterView,
   SpectralView,
 } from "@/components/explorer/ExplorerViews";
-import { PropertyDiscoveryPanel } from "@/components/explorer/PropertyDiscoveryPanel";
+import { ElectrodynamicDashboard } from "@/components/explorer/ElectrodynamicDashboard";
+import { EvidenceMethodsView } from "@/components/explorer/EvidenceMethodsView";
 import { Slider } from "@/components/ui/slider";
 import {
   clusterSharedBands,
@@ -63,7 +66,6 @@ import {
   propertyDefinitionById,
   type StructuredElectrodynamicProperty,
 } from "@/lib/electrodynamicProperties";
-import { pairProperties } from "@/lib/electroData";
 import {
   CATALOG_CORPUS_VERSION,
   CATALOG_SCHEMA_VERSION,
@@ -82,8 +84,15 @@ import {
   spectrumByMaterialId,
 } from "@/lib/materialCatalog";
 import { bismuthCompounds, magnesiumCompounds } from "@/lib/ramanData";
+import { materialThzEvidenceReviewById } from "@/lib/thzReview";
 
-type ExplorerTab = "spectral" | "matrix" | "scatter" | "table" | "properties";
+type ExplorerTab =
+  | "spectral"
+  | "matrix"
+  | "scatter"
+  | "table"
+  | "properties"
+  | "evidence";
 
 const STORAGE_KEY = "raman-mode-explorer:v2:workspace";
 const PALETTE = [
@@ -148,7 +157,19 @@ function dataRangeForMaterialIds(
   return [0, Math.max(100, Math.ceil(Math.max(...shifts) / 100) * 100)];
 }
 
-const defaultBiMgRange = dataRangeForMaterialIds(getPresetMaterialIds("bi-mg"));
+function overviewRangeForMaterialIds(
+  materialIds: readonly string[],
+): [number, number] {
+  const fullRange = dataRangeForMaterialIds(materialIds);
+  const hasFingerprintMode = ramanModeCatalog.some(
+    (mode) => materialIds.includes(mode.materialId) && mode.shiftCm1 <= 1200,
+  );
+  return hasFingerprintMode ? [0, Math.min(fullRange[1], 1200)] : fullRange;
+}
+
+const defaultBiMgRange = overviewRangeForMaterialIds(
+  getPresetMaterialIds("bi-mg"),
+);
 const completeCatalogRange = dataRangeForMaterialIds(
   materialCatalog.map(({ id }) => id),
 );
@@ -214,9 +235,11 @@ function propertyRecordDisplayLabel(
   property: StructuredElectrodynamicProperty,
 ): string {
   const definition = propertyDefinitionById.get(property.propertyType);
+  const unit =
+    property.unit && property.unit !== "1" ? ` ${property.unit}` : "";
   const value =
     property.numericValue !== undefined
-      ? `${property.numericValue}${property.unit ? ` ${property.unit}` : ""}`
+      ? `${property.numericValue}${unit}`
       : property.booleanValue !== undefined
         ? property.booleanValue
           ? "Yes"
@@ -234,6 +257,31 @@ const propertyLabelByRecordId = new Map(
     .map((property) => [property.id, propertyRecordDisplayLabel(property)]),
 );
 
+export function buildSelectedEvidenceExportRecords(
+  materialIds: readonly string[],
+) {
+  const selectedMaterialIds = Array.from(new Set(materialIds));
+  const materialProvenance = selectedMaterialIds
+    .map((id) => materialProvenanceById.get(id))
+    .filter((record) => record !== undefined);
+  const issueIds = new Set(
+    materialProvenance.flatMap(
+      ({ issueIds: provenanceIssueIds }) => provenanceIssueIds,
+    ),
+  );
+
+  return {
+    materialProvenance,
+    thzEvidenceReviews: selectedMaterialIds
+      .map((id) => materialThzEvidenceReviewById.get(id))
+      .filter((review) => review !== undefined),
+    curationIssues: curationIssueCatalog.filter(({ id }) => issueIds.has(id)),
+    electrodynamicProperties: selectedMaterialIds.flatMap(
+      (id) => propertiesByMaterialId.get(id) ?? [],
+    ),
+  };
+}
+
 function annotationReferencesForModes(
   modes: readonly { materialId: string; shiftCm1: number }[],
 ): ElectrodynamicAnnotationReference[] {
@@ -249,18 +297,6 @@ function annotationReferencesForModes(
       .map(({ id }) => id);
     return propertyRecordIds.length ? [{ materialId, propertyRecordIds }] : [];
   });
-}
-
-function pairContextForMaterialIds(materialAId: string, materialBId: string) {
-  const materialAName = materialById.get(materialAId)?.name;
-  const materialBName = materialById.get(materialBId)?.name;
-  if (!materialAName || !materialBName) return undefined;
-  return (
-    pairProperties[`${materialAName}-${materialBName}`] ??
-    pairProperties[`${materialBName}-${materialAName}`] ??
-    pairProperties[`${materialAName}-any`] ??
-    pairProperties[`${materialBName}-any`]
-  );
 }
 
 function Readout({
@@ -309,6 +345,10 @@ export default function HomeV2() {
   const [workspace, setWorkspace] =
     useState<ComparisonWorkspaceState>(restoreWorkspace);
   const [activeTab, setActiveTab] = useState<ExplorerTab>("spectral");
+  const [evidenceFocusMaterialId, setEvidenceFocusMaterialId] =
+    useState<string>();
+  const evidencePanelRef = useRef<HTMLDivElement>(null);
+  const shouldFocusEvidencePanelRef = useRef(false);
   const [materialQuery, setMaterialQuery] = useState("");
   const session = workspace.session;
 
@@ -466,6 +506,13 @@ export default function HomeV2() {
     }
   }, [effectiveActivePair, session.activePair, updateSession]);
 
+  useEffect(() => {
+    if (activeTab !== "evidence" || !shouldFocusEvidencePanelRef.current)
+      return;
+    shouldFocusEvidencePanelRef.current = false;
+    evidencePanelRef.current?.focus();
+  }, [activeTab]);
+
   const allSharedBands = useMemo(
     () =>
       selectionState.canCompare
@@ -500,12 +547,33 @@ export default function HomeV2() {
     (defaultPresetIds.length !== session.selectedMaterialIds.length ||
       defaultPresetIds.some((id) => !selectedIdSet.has(id)));
 
+  const selectedEvidenceExportRecords = useMemo(
+    () => buildSelectedEvidenceExportRecords(session.selectedMaterialIds),
+    [session.selectedMaterialIds],
+  );
+  const {
+    materialProvenance: selectedMaterialProvenance,
+    thzEvidenceReviews: selectedThzReviews,
+    curationIssues: selectedCurationIssues,
+  } = selectedEvidenceExportRecords;
+
   const sourceIds = useMemo(
     () =>
       Array.from(
         new Set([
           ...session.selectedMaterialIds.flatMap(
             (id) => spectrumByMaterialId.get(id)?.sourceIds ?? [],
+          ),
+          ...selectedMaterialProvenance.flatMap((provenance) => [
+            ...provenance.identitySourceIds,
+            ...provenance.phaseSourceIds,
+            ...provenance.spectrumSourceIds,
+          ]),
+          ...selectedCurationIssues.flatMap(
+            ({ sourceIds: issueSourceIds }) => issueSourceIds,
+          ),
+          ...selectedThzReviews.flatMap(
+            ({ sourceIds: reviewSourceIds }) => reviewSourceIds,
           ),
           ...session.selectedMaterialIds.flatMap((id) =>
             (propertiesByMaterialId.get(id) ?? []).flatMap(({ sourceId }) =>
@@ -522,7 +590,14 @@ export default function HomeV2() {
           ),
         ]),
       ),
-    [pairwiseMatches, session.selectedMaterialIds, sharedBands],
+    [
+      pairwiseMatches,
+      selectedCurationIssues,
+      selectedMaterialProvenance,
+      selectedThzReviews,
+      session.selectedMaterialIds,
+      sharedBands,
+    ],
   );
   const electrodynamicAnnotations = useMemo<ElectrodynamicAnnotations>(() => {
     const annotations: Record<string, readonly JsonValue[]> = {};
@@ -549,6 +624,14 @@ export default function HomeV2() {
                   measurementFrequencyHz:
                     property.measurementFrequencyHz ?? null,
                   crystalDirection: property.crystalDirection ?? null,
+                  mechanism: property.mechanism ?? null,
+                  measurementBasis: property.measurementBasis ?? null,
+                  thzApplicability: property.thzApplicability ?? null,
+                  method: property.method ?? null,
+                  frequencyRangeTHz: property.frequencyRangeTHz ?? null,
+                  temperatureRangeK: property.temperatureRangeK ?? null,
+                  sampleForm: property.sampleForm ?? null,
+                  conditionsNote: property.conditionsNote ?? null,
                   modeRangeCm1: property.modeRangeCm1 ?? null,
                   severity: property.severity ?? null,
                   evidenceType: property.evidenceType,
@@ -562,25 +645,9 @@ export default function HomeV2() {
       );
 
     for (const match of pairwiseMatches) {
-      const pairContext = pairContextForMaterialIds(
-        match.materialAId,
-        match.materialBId,
+      annotations[match.id] = valuesForReferences(
+        match.electrodynamicAnnotationReferences,
       );
-      annotations[match.id] = [
-        ...valuesForReferences(match.electrodynamicAnnotationReferences),
-        ...(pairContext
-          ? [
-              {
-                kind: "legacy-pair-context",
-                materialAId: match.materialAId,
-                materialBId: match.materialBId,
-                contrast: pairContext.contrast,
-                opportunity: pairContext.opportunity,
-                provenanceStatus: "legacy-source-gap",
-              } satisfies JsonValue,
-            ]
-          : []),
-      ];
     }
     for (const band of sharedBands) {
       annotations[band.id] = valuesForReferences(
@@ -589,10 +656,6 @@ export default function HomeV2() {
     }
     return annotations;
   }, [pairwiseMatches, sharedBands]);
-
-  const activePairContext = effectiveActivePair
-    ? pairContextForMaterialIds(effectiveActivePair[0], effectiveActivePair[1])
-    : undefined;
 
   const exportBase = useMemo<Omit<ComparisonExportInput, "generatedAt">>(
     () => ({
@@ -623,6 +686,7 @@ export default function HomeV2() {
   );
 
   const handlePresetChange = (presetId: string) => {
+    setEvidenceFocusMaterialId(undefined);
     setWorkspace((current) => {
       const loaded = loadComparisonPreset(
         current.session,
@@ -635,7 +699,7 @@ export default function HomeV2() {
           ...loaded,
           activePair: undefined,
           frequencyRangeCm1: loaded.selectedMaterialIds.length
-            ? dataRangeForMaterialIds(loaded.selectedMaterialIds)
+            ? overviewRangeForMaterialIds(loaded.selectedMaterialIds)
             : completeCatalogRange,
         }),
       };
@@ -647,6 +711,7 @@ export default function HomeV2() {
     setWorkspace(freshWorkspace());
     setActiveTab("spectral");
     setMaterialQuery("");
+    setEvidenceFocusMaterialId(undefined);
   };
 
   const handleExportJson = () => {
@@ -662,9 +727,7 @@ export default function HomeV2() {
       spectra: session.selectedMaterialIds
         .map((id) => spectrumByMaterialId.get(id))
         .filter(Boolean),
-      materialProvenance: session.selectedMaterialIds
-        .map((id) => materialProvenanceById.get(id))
-        .filter(Boolean),
+      ...selectedEvidenceExportRecords,
       sources: sourceIds.map((id) => sourceById.get(id)).filter(Boolean),
     };
     downloadBlob(
@@ -712,6 +775,7 @@ export default function HomeV2() {
     { id: "scatter", label: "Scatter Plot" },
     { id: "table", label: "Mode Table" },
     { id: "properties", label: "Electrodynamic Properties" },
+    { id: "evidence", label: "Evidence & Methods" },
   ];
 
   const handleTabKeyDown = (
@@ -1571,6 +1635,7 @@ export default function HomeV2() {
             role="tabpanel"
             aria-labelledby={`tab-${activeTab}`}
             tabIndex={0}
+            ref={evidencePanelRef}
           >
             {activeTab === "spectral" && (
               <Panel label="Spectral · generalized frequency ruler">
@@ -1663,28 +1728,8 @@ export default function HomeV2() {
               </Panel>
             )}
             {activeTab === "properties" && (
-              <Panel label="Electrodynamic · structured discovery and descriptive context">
-                {activePairContext && effectiveActivePair && (
-                  <div className="mb-5 grid gap-3 rounded-md border border-cyan-300/20 bg-cyan-300/[0.035] p-4 md:grid-cols-2">
-                    <div>
-                      <div className="font-mono text-[9px] uppercase tracking-wider text-cyan-200">
-                        Active-pair electrodynamic contrast
-                      </div>
-                      <p className="mt-2 text-xs leading-5 text-slate-400">
-                        {activePairContext.contrast}
-                      </p>
-                    </div>
-                    <div>
-                      <div className="font-mono text-[9px] uppercase tracking-wider text-amber-200">
-                        Coupling opportunity · legacy descriptive context
-                      </div>
-                      <p className="mt-2 text-xs leading-5 text-slate-400">
-                        {activePairContext.opportunity}
-                      </p>
-                    </div>
-                  </div>
-                )}
-                <PropertyDiscoveryPanel
+              <Panel label="Electrodynamic · source-backed response atlas">
+                <ElectrodynamicDashboard
                   materials={materialCatalog}
                   selectedMaterialIds={session.selectedMaterialIds}
                   filters={session.propertyFilters}
@@ -1711,6 +1756,21 @@ export default function HomeV2() {
                       addSelectedMaterials(current, materialIds),
                     )
                   }
+                  onShowEvidence={(materialId) => {
+                    setEvidenceFocusMaterialId(materialId);
+                    shouldFocusEvidencePanelRef.current = true;
+                    setActiveTab("evidence");
+                  }}
+                />
+              </Panel>
+            )}
+            {activeTab === "evidence" && (
+              <Panel label="Evidence · sources, methods, and curation trail">
+                <EvidenceMethodsView
+                  materials={materialCatalog}
+                  selectedMaterialIds={session.selectedMaterialIds}
+                  focusedMaterialId={evidenceFocusMaterialId}
+                  onClearFocus={() => setEvidenceFocusMaterialId(undefined)}
                 />
               </Panel>
             )}
@@ -1726,8 +1786,9 @@ export default function HomeV2() {
                   {materialCatalog.length} canonical material phases ·{" "}
                   {ramanSpectrumCatalog.length} spectra ·{" "}
                   {ramanModeCatalog.length} modes ·{" "}
-                  {evidenceSourceCatalog.length} source records. Legacy gaps are
-                  marked rather than inferred.
+                  {evidenceSourceCatalog.length} source records. Reviewed
+                  evidence gaps stay explicit and are never interpreted as
+                  negative results.
                 </p>
                 {currentPresetCuration.length > 0 && (
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -1758,10 +1819,25 @@ export default function HomeV2() {
                 {curationIssueCatalog.map((issue) => (
                   <details
                     key={issue.id}
-                    className="rounded-md border border-amber-300/15 bg-amber-300/[0.025] px-3 py-2"
+                    className={`rounded-md border px-3 py-2 ${
+                      issue.state === "open"
+                        ? "border-amber-300/15 bg-amber-300/[0.025]"
+                        : "border-emerald-300/15 bg-emerald-300/[0.025]"
+                    }`}
                   >
-                    <summary className="flex cursor-pointer list-none items-center gap-2 text-xs text-amber-200 focus-visible:outline-2 focus-visible:outline-cyan-300">
-                      <AlertTriangle size={12} /> {issue.summary}
+                    <summary
+                      className={`flex cursor-pointer list-none items-center gap-2 text-xs focus-visible:outline-2 focus-visible:outline-cyan-300 ${
+                        issue.state === "open"
+                          ? "text-amber-200"
+                          : "text-emerald-200"
+                      }`}
+                    >
+                      {issue.state === "open" ? (
+                        <AlertTriangle size={12} />
+                      ) : (
+                        <CheckCircle2 size={12} />
+                      )}
+                      {issue.summary}
                     </summary>
                     <p className="mt-2 pl-5 text-[11px] leading-5 text-slate-500">
                       {issue.detail}

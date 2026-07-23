@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import HomeV2 from "./HomeV2";
+import HomeV2, { buildSelectedEvidenceExportRecords } from "./HomeV2";
 
 describe("v2 explorer shell", () => {
   it("renders every preset, generalized tab, selected chip control, and export action", () => {
@@ -22,6 +22,7 @@ describe("v2 explorer shell", () => {
       "Scatter Plot",
       "Mode Table",
       "Electrodynamic Properties",
+      "Evidence &amp; Methods",
     ]) {
       expect(markup).toContain(tab);
     }
@@ -33,7 +34,7 @@ describe("v2 explorer shell", () => {
     expect(markup).toContain("Frequency ruler");
     expect(markup).toContain("Bismuth compounds");
     expect(markup).toContain("Magnesium compounds");
-    expect(markup).toMatch(/BiFeO₃<\/span>[\s\S]*?↔<\/span>[\s\S]*?Mg₂SiO₄/);
+    expect(markup).toMatch(/γ-Bi₂O₃<\/span>[\s\S]*?↔<\/span>[\s\S]*?MgWO₄/);
     expect(markup).not.toContain("fuchsia");
   });
 
@@ -45,13 +46,39 @@ describe("v2 explorer shell", () => {
     try {
       const markup = renderToStaticMarkup(<HomeV2 />);
       expect(markup).toMatch(
-        /title="Show the strongest active pair involving BiFeO₃" class="[^"]*bg-white\/\[0\.045\]/,
+        /title="Show the strongest active pair involving γ-Bi₂O₃" class="[^"]*bg-white\/\[0\.045\]/,
       );
       expect(markup).toMatch(
-        /title="Show the strongest active pair involving Mg₂SiO₄" class="[^"]*bg-white\/\[0\.045\]/,
+        /title="Show the strongest active pair involving MgWO₄" class="[^"]*bg-white\/\[0\.045\]/,
       );
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("exports the complete active-property ledger for a single-material session with no possible overlaps", () => {
+    const records = buildSelectedEvidenceExportRecords(["bi-alpha-bi2o3"]);
+    const review = records.thzEvidenceReviews[0];
+
+    expect(review?.materialId).toBe("bi-alpha-bi2o3");
+    expect(records.electrodynamicProperties.length).toBeGreaterThan(0);
+    expect(
+      records.electrodynamicProperties.map(({ materialId }) => materialId),
+    ).toEqual(
+      Array.from(
+        { length: records.electrodynamicProperties.length },
+        () => "bi-alpha-bi2o3",
+      ),
+    );
+    expect(records.electrodynamicProperties.map(({ id }) => id)).toEqual(
+      review?.propertyRecordIds,
+    );
+    expect(
+      review?.propertyRecordIds.every((propertyRecordId) =>
+        records.electrodynamicProperties.some(
+          ({ id }) => id === propertyRecordId,
+        ),
+      ),
+    ).toBe(true);
   });
 });

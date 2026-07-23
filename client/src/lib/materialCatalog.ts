@@ -25,6 +25,7 @@ import {
   type ScientificMaterialRecord,
   type SeedCurationRecord,
 } from "./scientificCorpus";
+import { legacyMaterialEvidenceById } from "./thzEvidence";
 
 export type {
   CurationIssue,
@@ -97,6 +98,7 @@ export const materialProvenanceCatalog: readonly MaterialProvenance[] =
   materialCatalog.map((material) => {
     const scientificRecord = scientificRecordByMaterialId.get(material.id);
     const spectrum = spectrumByMaterialId.get(material.id);
+    const legacyEvidence = legacyMaterialEvidenceById.get(material.id);
     const issueIds = curationIssueCatalog
       .filter((issue) =>
         (issue.materialIds as readonly string[]).includes(material.id),
@@ -113,6 +115,19 @@ export const materialProvenanceCatalog: readonly MaterialProvenance[] =
         issueIds,
         curatedAt: scientificRecord.curatedAt,
         corpusVersion: scientificRecord.corpusVersion,
+      };
+    }
+
+    if (legacyEvidence) {
+      return {
+        materialId: material.id,
+        status: "source-backed",
+        identitySourceIds: legacyEvidence.identitySourceIds,
+        phaseSourceIds: legacyEvidence.phaseSourceIds,
+        spectrumSourceIds: spectrum?.sourceIds ?? legacyEvidence.ramanSourceIds,
+        issueIds,
+        curatedAt: CATALOG_CURATION_DATE,
+        corpusVersion: CATALOG_CORPUS_VERSION,
       };
     }
 

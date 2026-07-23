@@ -15,6 +15,7 @@ import {
   type Compound,
   type OverlapPair,
 } from "./ramanData";
+import { legacyMaterialEvidenceById } from "./thzEvidence";
 
 const BISMUTH_IDS = [
   "bi-alpha-bi2o3",
@@ -49,13 +50,15 @@ function adaptCompound(
   compound: Compound,
   id: string,
 ): { material: MaterialPhase; spectrum: RamanSpectrum } {
+  const evidence = legacyMaterialEvidenceById.get(id);
   const modes: RamanMode[] = compound.modes.map((mode, index) => ({
     id: `${id}:mode:${index + 1}`,
     materialId: id,
     shiftCm1: mode.freq,
     symmetry: mode.symmetry,
     assignment: mode.assignment,
-    evidenceType: "reference",
+    evidenceType: evidence?.evidenceType ?? "reference",
+    sourceId: evidence?.modeSourceId,
   }));
 
   return {
@@ -66,16 +69,18 @@ function adaptCompound(
       aliases: [],
       elements: extractElements(compound.formula),
       materialClass: [],
-      description: `${compound.description} Structure: ${compound.structure}.`,
+      phase: compound.structure,
+      description: compound.description,
       collectionIds: compound.collectionIds,
     },
     spectrum: {
       id: `${id}:curated-modes`,
       materialId: id,
-      label: "Curated reference modes",
+      label: evidence?.spectrumLabel ?? "Curated reference modes",
       modes,
-      evidenceType: "reference",
-      sourceIds: [],
+      conditions: evidence?.conditions,
+      evidenceType: evidence?.evidenceType ?? "reference",
+      sourceIds: evidence?.ramanSourceIds ?? [],
     },
   };
 }

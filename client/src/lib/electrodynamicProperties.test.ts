@@ -8,6 +8,7 @@ import {
   filterMaterialIdsByProperties,
   getActivePropertyFilters,
   getVisibleMatchingMaterialIds,
+  legacyElectrodynamicProperties,
   matchesPropertyFilter,
   propertyDefinitionById,
   propertyDefinitions,
@@ -95,7 +96,21 @@ const permittivityFilter: PropertyFilter = {
 
 describe("electrodynamic property registry", () => {
   it("covers every required property domain with unique filter definitions", () => {
-    const expectedIds = [
+    const requiredIds = [
+      "far-infrared-active-phonon",
+      "transverse-optical-phonon",
+      "longitudinal-optical-phonon",
+      "reststrahlen-band",
+      "phonon-polariton",
+      "terahertz-permittivity",
+      "terahertz-dielectric-loss",
+      "terahertz-conductivity",
+      "free-carrier-response",
+      "magnetic-resonance",
+      "magnon",
+      "electromagnon",
+      "ferroelectric-soft-mode",
+      "spin-phonon-coupling",
       "electrical-class",
       "band-gap",
       "gap-type",
@@ -134,7 +149,9 @@ describe("electrodynamic property registry", () => {
       "optical-phononic",
     ];
 
-    expect(propertyDefinitions.map(({ id }) => id)).toEqual(expectedIds);
+    expect(propertyDefinitions.map(({ id }) => id)).toEqual(
+      expect.arrayContaining(requiredIds),
+    );
     expect(new Set(propertyDefinitions.map(({ id }) => id)).size).toBe(
       propertyDefinitions.length,
     );
@@ -144,10 +161,20 @@ describe("electrodynamic property registry", () => {
     expect(propertyDefinitionById.get("band-gap")?.canonicalUnit).toBe("eV");
   });
 
-  it("preserves legacy descriptions without promoting unsourced numbers", () => {
-    expect(structuredElectrodynamicProperties.length).toBeGreaterThan(50);
+  it("keeps the active source-backed registry separate from the archival legacy layer", () => {
+    expect(structuredElectrodynamicProperties.length).toBeGreaterThan(0);
     expect(
       structuredElectrodynamicProperties.every(
+        (record) =>
+          record.provenanceStatus === "sourced" &&
+          record.sourceId !== undefined &&
+          record.significance.length > 0,
+      ),
+    ).toBe(true);
+
+    expect(legacyElectrodynamicProperties.length).toBeGreaterThan(50);
+    expect(
+      legacyElectrodynamicProperties.every(
         (record) =>
           record.provenanceStatus === "legacy-source-gap" &&
           record.sourceId === undefined &&
@@ -155,14 +182,22 @@ describe("electrodynamic property registry", () => {
       ),
     ).toBe(true);
     expect(
-      structuredElectrodynamicProperties.some(
+      legacyElectrodynamicProperties.some(
         (record) =>
           record.numericValue !== undefined ||
           record.minimumValue !== undefined ||
           record.maximumValue !== undefined,
       ),
     ).toBe(false);
-    expect(propertiesByMaterialId.size).toBe(15);
+
+    const indexedPropertyIds = new Set(
+      [...propertiesByMaterialId.values()].flatMap((records) =>
+        records.map(({ id }) => id),
+      ),
+    );
+    expect(indexedPropertyIds).toEqual(
+      new Set(structuredElectrodynamicProperties.map(({ id }) => id)),
+    );
   });
 
   it("only creates categorical and boolean facts stated by legacy text", () => {
@@ -174,36 +209,36 @@ describe("electrodynamic property registry", () => {
     expect(mgO).toBeDefined();
 
     expect(
-      propertiesByMaterialId
-        .get(biFeO3 as string)
-        ?.some(
+      legacyElectrodynamicProperties
+        .filter(({ materialId }) => materialId === biFeO3)
+        .some(
           (record) =>
             record.propertyType === "multiferroic" &&
             record.booleanValue === true,
         ),
     ).toBe(true);
     expect(
-      propertiesByMaterialId
-        .get(biVO4 as string)
-        ?.some(
+      legacyElectrodynamicProperties
+        .filter(({ materialId }) => materialId === biVO4)
+        .some(
           (record) =>
             record.propertyType === "gap-type" &&
             record.categoricalValue === "Direct",
         ),
     ).toBe(true);
     expect(
-      propertiesByMaterialId
-        .get(biVO4 as string)
-        ?.some(
+      legacyElectrodynamicProperties
+        .filter(({ materialId }) => materialId === biVO4)
+        .some(
           (record) =>
             record.propertyType === "polaron-formation" &&
             record.booleanValue === true,
         ),
     ).toBe(true);
     expect(
-      propertiesByMaterialId
-        .get(mgO as string)
-        ?.some(
+      legacyElectrodynamicProperties
+        .filter(({ materialId }) => materialId === mgO)
+        .some(
           (record) =>
             record.propertyType === "electrical-class" &&
             record.categoricalValue === "Insulator",
@@ -213,7 +248,7 @@ describe("electrodynamic property registry", () => {
 
   it("retains every frequency-specific legacy insight with its range and severity", () => {
     const expectedInsightCount = Object.values(modeInsights).flat().length;
-    const retainedInsights = structuredElectrodynamicProperties.filter(
+    const retainedInsights = legacyElectrodynamicProperties.filter(
       ({ legacyContext }) => legacyContext === "mode-insight",
     );
 
@@ -414,6 +449,58 @@ describe("electrodynamic property filter engine", () => {
     expect(
       addMatchingMaterialId(["material-a"], "material-d", matching),
     ).toEqual(["material-a"]);
+  });
+
+  it("keeps one-sided source bounds one-sided and filters them fail-closed", () => {
+    const upperBoundOnly = property("material-a", "dielectric-loss", {
+      maximumValue: 0.01,
+      unit: "1",
+    });
+    const lowerBoundOnly = property("material-b", "resistivity", {
+      minimumValue: 10,
+      unit: "ohm*m",
+    });
+
+    expect(
+      matchesPropertyFilter(upperBoundOnly, {
+        kind: "numeric",
+        propertyType: "dielectric-loss",
+        minimumValue: 0.005,
+        unit: "1",
+      }),
+    ).toBe(false);
+    expect(
+      matchesPropertyFilter(upperBoundOnly, {
+        kind: "numeric",
+        propertyType: "dielectric-loss",
+        maximumValue: 0.02,
+        unit: "1",
+      }),
+    ).toBe(true);
+    expect(
+      matchesPropertyFilter(upperBoundOnly, {
+        kind: "numeric",
+        propertyType: "dielectric-loss",
+        maximumValue: 0.005,
+        unit: "1",
+      }),
+    ).toBe(false);
+    expect(
+      matchesPropertyFilter(lowerBoundOnly, {
+        kind: "numeric",
+        propertyType: "resistivity",
+        minimumValue: 5,
+        unit: "ohm*m",
+      }),
+    ).toBe(true);
+    expect(
+      matchesPropertyFilter(lowerBoundOnly, {
+        kind: "numeric",
+        propertyType: "resistivity",
+        maximumValue: 20,
+        unit: "ohm*m",
+      }),
+    ).toBe(false);
   });
 
   it("rejects malformed numeric intervals deterministically", () => {

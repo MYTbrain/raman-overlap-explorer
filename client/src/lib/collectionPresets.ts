@@ -140,7 +140,7 @@ const curationOverrides: Readonly<
         SCIENTIFIC_MATERIAL_IDS.aluminumNitride,
       ],
       "The elemental aluminum seed is used as a documented family-expansion cue for two technologically important, phase-specific aluminum compounds: alpha-Al2O3 and wurtzite AlN.",
-      ["src-corundum-baran-2002", "src-aln-wang-2013"],
+      ["src-corundum-kadleikova-2001", "src-aln-wang-2013"],
     ),
     Fe: resolvedFamily(
       [SCIENTIFIC_MATERIAL_IDS.hematite, SCIENTIFIC_MATERIAL_IDS.magnetite],
@@ -201,7 +201,7 @@ const curationOverrides: Readonly<
         SCIENTIFIC_MATERIAL_IDS.aluminumNitride,
       ],
       "The aluminum seed expands to phase-specific alpha-Al2O3 and wurtzite AlN records with sourced Raman modes.",
-      ["src-corundum-baran-2002", "src-aln-wang-2013"],
+      ["src-corundum-kadleikova-2001", "src-aln-wang-2013"],
     ),
     "H₂": resolved(
       SCIENTIFIC_MATERIAL_IDS.hydrogen,
@@ -222,12 +222,12 @@ const curationOverrides: Readonly<
         SCIENTIFIC_MATERIAL_IDS.aluminumNitride,
       ],
       "The aluminum seed expands to phase-specific alpha-Al2O3 and wurtzite AlN records with sourced Raman modes.",
-      ["src-corundum-baran-2002", "src-aln-wang-2013"],
+      ["src-corundum-kadleikova-2001", "src-aln-wang-2013"],
     ),
     Cu: resolvedFamily(
       [SCIENTIFIC_MATERIAL_IDS.cuprite, SCIENTIFIC_MATERIAL_IDS.tenorite],
       "The copper seed expands to separately identified cuprite Cu2O and tenorite CuO phases; their oxidation states and Raman modes are not conflated.",
-      ["src-cuprite-qin-2022", "src-tenorite-goldstein-1989"],
+      ["src-cuprite-chang-2023", "src-tenorite-goldstein-1989"],
     ),
     Ga: resolvedFamily(
       [

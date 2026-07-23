@@ -5,17 +5,20 @@ import type {
   RamanSpectrum,
 } from "./comparisonEngine";
 import {
-  EXPANDED_CORPUS_CURATION_DATE,
-  EXPANDED_CORPUS_VERSION,
   EXPANDED_SCIENTIFIC_MATERIAL_IDS,
   expandedScientificMaterialDefinitions,
   expandedScientificSources,
   expandedScientificSpectra,
 } from "./scientificCorpusExpansion";
+import {
+  THZ_EVIDENCE_CURATION_DATE,
+  THZ_EVIDENCE_VERSION,
+  thzEvidenceSources,
+} from "./thzEvidence";
 
 export const SCIENTIFIC_CORPUS_SCHEMA_VERSION = "2.0.0";
-export const SCIENTIFIC_CORPUS_VERSION = EXPANDED_CORPUS_VERSION;
-export const SCIENTIFIC_CORPUS_CURATION_DATE = EXPANDED_CORPUS_CURATION_DATE;
+export const SCIENTIFIC_CORPUS_VERSION = THZ_EVIDENCE_VERSION;
+export const SCIENTIFIC_CORPUS_CURATION_DATE = THZ_EVIDENCE_CURATION_DATE;
 
 export type CurationState =
   | "resolved"
@@ -193,6 +196,7 @@ export const scientificSources = [
     ...commonSourceFields,
   },
   ...expandedScientificSources,
+  ...thzEvidenceSources,
   {
     id: "src-legacy-bi-mg-raman",
     title: "Legacy Bi and Mg Raman reference corpus",
@@ -542,44 +546,78 @@ const legacyMaterialIds = [
   "mg-mgo",
 ] as const;
 
-export const curationIssues = [
+export const curationIssues: readonly CurationIssue[] = [
   {
     id: "issue-legacy-raman-provenance",
     category: "legacy-provenance-gap",
-    state: "open",
-    severity: "warning",
+    state: "documented",
+    severity: "information",
     materialIds: [...legacyMaterialIds],
-    summary: "Legacy Raman modes do not yet have mode-level source records.",
+    summary:
+      "The legacy Bi/Mg Raman corpus is now linked to phase-specific source records.",
     detail:
-      "The Bi and Mg baseline is preserved exactly. Stable publication identifiers, experimental or computed qualifiers, and measurement conditions were not present in the accepted legacy corpus and are not inferred here.",
-    sourceIds: ["src-legacy-bi-mg-raman"],
+      "Stable publication identifiers, specimen and measurement context, and experimental/reference qualifiers are recorded for every legacy phase. Source-exact mode sets replace the baseline where verified; retained rounded or incomplete subsets remain explicitly marked provisional and must not be presented as complete spectra.",
+    sourceIds: [
+      "src-legacy-bi-mg-raman",
+      "src-bi2o3-alpha-ri",
+      "src-bi2o3-alpha-beta-nanowire",
+      "src-bi2o3-gamma-nano",
+      "src-bivo4-ri",
+      "src-bifeo3-raman",
+      "src-bi2s3-bulk-qd",
+      "src-bichalcogenide-ri",
+      "src-mgco3-raman",
+      "src-epsomite-raman",
+      "src-forsterite-raman",
+      "src-mgal2o4-ri",
+      "src-mgtio3-raman",
+      "src-mgwo4-raman",
+      "src-mgo-raman-surface",
+    ],
     curatedAt: SCIENTIFIC_CORPUS_CURATION_DATE,
     corpusVersion: SCIENTIFIC_CORPUS_VERSION,
   },
   {
     id: "issue-legacy-property-provenance",
     category: "legacy-provenance-gap",
-    state: "open",
-    severity: "warning",
+    state: "documented",
+    severity: "information",
     materialIds: [...legacyMaterialIds],
     summary:
-      "Legacy descriptive electrodynamic cards do not yet have property-level sources.",
+      "The active electrodynamic registry is source-backed; legacy descriptive cards are archival.",
     detail:
-      "Existing descriptive content remains available, but numerical values and significance statements must not be treated as independently validated structured measurements until sources and conditions are curated.",
-    sourceIds: ["src-legacy-electrodynamic-cards"],
+      "Structured active records carry publication links, evidence type, specimen scope, measurement conditions, and explicit gap states. The earlier descriptive cards remain available only as historical application context; their uncited numerical values and significance statements are not active scientific evidence.",
+    sourceIds: [
+      "src-legacy-electrodynamic-cards",
+      "src-bi2o3-alpha-ir",
+      "src-bivo4-thz",
+      "src-bifeo3-thz-spin",
+      "src-bifeo3-thz-broadband",
+      "src-bichalcogenide-thz",
+      "src-bi2se3-thz-film",
+      "src-bi2se3-thz-nanoplate",
+      "src-bi2te3-thz-film",
+      "src-mgco3-pressure-ir",
+      "src-epsomite-thz",
+      "src-forsterite-thz",
+      "src-mgal2o4-thz",
+      "src-mgtio3-fir",
+      "src-mgo-thz-low",
+      "src-mgo-thz-wide",
+    ],
     curatedAt: SCIENTIFIC_CORPUS_CURATION_DATE,
     corpusVersion: SCIENTIFIC_CORPUS_VERSION,
   },
   {
     id: "issue-mgwo4-phase-discrepancy",
     category: "phase-discrepancy",
-    state: "open",
-    severity: "warning",
+    state: "documented",
+    severity: "information",
     materialIds: ["mg-mgwo4"],
-    summary: "The legacy MgWO4 phase descriptions disagree.",
+    summary: "The MgWO4 phase scope is resolved.",
     detail:
-      "The Raman corpus identifies monoclinic P2/c wolframite, while a descriptive property card identifies tetragonal scheelite. Neither legacy statement is silently changed; the record remains flagged until an authoritative phase-specific migration is completed.",
-    sourceIds: ["src-legacy-bi-mg-raman", "src-legacy-electrodynamic-cards"],
+      "The canonical ambient material is monoclinic P2/c wolframite MgWO4, supported by the complete single-crystal Raman record. A reported tetragonal product is limited to its preparation-specific 600 °C treatment and remains a separate phase record rather than an ambient-property label.",
+    sourceIds: ["src-mgwo4-raman", "src-mgwo4-phase-2026"],
     curatedAt: SCIENTIFIC_CORPUS_CURATION_DATE,
     corpusVersion: SCIENTIFIC_CORPUS_VERSION,
   },

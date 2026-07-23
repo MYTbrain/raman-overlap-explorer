@@ -5,6 +5,7 @@ import {
 } from "./comparisonEngine";
 import { biMgMaterialIdByName } from "./biMgPreset";
 import { electroProperties, modeInsights } from "./electroData";
+import { curatedElectrodynamicProperties } from "./thzEvidence";
 
 export type PropertyDomain =
   | "electronic"
@@ -13,6 +14,27 @@ export type PropertyDomain =
   | "optical-phononic";
 
 export type PropertyValueKind = "numeric" | "boolean" | "categorical";
+
+export type ElectrodynamicMechanism =
+  | "polar-lattice"
+  | "dielectric"
+  | "charge-transport"
+  | "magnetic"
+  | "coupled-excitation"
+  | "nonlinear-optical";
+
+export type MeasurementBasis =
+  | "direct-measurement"
+  | "measurement-derived"
+  | "first-principles"
+  | "curated-reference"
+  | "legacy-description";
+
+export type ThzApplicability =
+  | "direct-thz"
+  | "far-infrared"
+  | "adjacent-frequency"
+  | "general-electrodynamic";
 
 export interface PropertyDefinition {
   readonly id: string;
@@ -29,6 +51,17 @@ export interface StructuredElectrodynamicProperty
   readonly categoricalValue?: string;
   readonly significance: string;
   readonly provenanceStatus: "sourced" | "legacy-source-gap";
+  readonly mechanism?: ElectrodynamicMechanism;
+  readonly measurementBasis?: MeasurementBasis;
+  readonly thzApplicability?: ThzApplicability;
+  readonly method?: string;
+  readonly frequencyRangeTHz?: readonly [
+    minimumTHz: number,
+    maximumTHz: number,
+  ];
+  readonly temperatureRangeK?: readonly [minimumK: number, maximumK: number];
+  readonly sampleForm?: string;
+  readonly conditionsNote?: string;
   readonly legacyLabel?: string;
   readonly legacyValueText?: string;
   readonly legacyContext?: "descriptive-card" | "mode-insight";
@@ -45,6 +78,121 @@ export interface PropertyFilterResult {
 }
 
 export const propertyDefinitions = [
+  {
+    id: "far-infrared-active-phonon",
+    label: "Far-infrared active phonon",
+    domain: "optical-phononic",
+    valueKinds: ["boolean"],
+  },
+  {
+    id: "transverse-optical-phonon",
+    label: "Transverse optical phonon",
+    domain: "optical-phononic",
+    valueKinds: ["numeric"],
+    canonicalUnit: "THz",
+    unitAliases: ["terahertz"],
+  },
+  {
+    id: "longitudinal-optical-phonon",
+    label: "Longitudinal optical phonon",
+    domain: "optical-phononic",
+    valueKinds: ["numeric"],
+    canonicalUnit: "THz",
+    unitAliases: ["terahertz"],
+  },
+  {
+    id: "reststrahlen-band",
+    label: "Reststrahlen band",
+    domain: "optical-phononic",
+    valueKinds: ["numeric", "categorical"],
+    canonicalUnit: "THz",
+    unitAliases: ["terahertz"],
+    categoricalOptions: ["Documented", "Predicted"],
+  },
+  {
+    id: "phonon-polariton",
+    label: "Phonon-polariton response",
+    domain: "optical-phononic",
+    valueKinds: ["boolean", "categorical"],
+    categoricalOptions: ["Bulk", "Surface", "Hyperbolic"],
+  },
+  {
+    id: "terahertz-permittivity",
+    label: "THz relative permittivity",
+    domain: "dielectric-polar",
+    valueKinds: ["numeric", "categorical"],
+    canonicalUnit: "1",
+    unitAliases: ["dimensionless", "relative"],
+    categoricalOptions: ["Dispersive", "Anisotropic"],
+  },
+  {
+    id: "terahertz-dielectric-loss",
+    label: "THz dielectric loss",
+    domain: "dielectric-polar",
+    valueKinds: ["numeric", "categorical"],
+    canonicalUnit: "1",
+    unitAliases: ["dimensionless", "tan delta"],
+    categoricalOptions: ["Low", "Moderate", "High", "Dispersive"],
+  },
+  {
+    id: "terahertz-conductivity",
+    label: "THz conductivity",
+    domain: "electronic",
+    valueKinds: ["numeric", "categorical"],
+    canonicalUnit: "S/m",
+    unitAliases: ["siemens/m", "siemens per meter"],
+    categoricalOptions: ["Drude", "Non-Drude", "Photoinduced"],
+  },
+  {
+    id: "free-carrier-response",
+    label: "Free-carrier THz response",
+    domain: "electronic",
+    valueKinds: ["boolean", "categorical"],
+    categoricalOptions: ["Drude", "Drude-Smith", "Anisotropic"],
+  },
+  {
+    id: "magnetic-resonance",
+    label: "Magnetic resonance",
+    domain: "magnetic-coupled",
+    valueKinds: ["numeric", "categorical"],
+    canonicalUnit: "THz",
+    unitAliases: ["terahertz"],
+    categoricalOptions: ["Antiferromagnetic", "Ferrimagnetic", "Spin-wave"],
+  },
+  {
+    id: "magnon",
+    label: "Magnon excitation",
+    domain: "magnetic-coupled",
+    valueKinds: ["boolean", "categorical"],
+    categoricalOptions: ["Electric-dipole active", "Magnetic-dipole active"],
+  },
+  {
+    id: "electromagnon",
+    label: "Electromagnon",
+    domain: "magnetic-coupled",
+    valueKinds: ["boolean"],
+  },
+  {
+    id: "ferroelectric-soft-mode",
+    label: "Ferroelectric soft mode",
+    domain: "dielectric-polar",
+    valueKinds: ["boolean", "numeric"],
+    canonicalUnit: "THz",
+    unitAliases: ["terahertz"],
+  },
+  {
+    id: "spin-phonon-coupling",
+    label: "Spin-phonon coupling",
+    domain: "magnetic-coupled",
+    valueKinds: ["boolean"],
+  },
+  {
+    id: "terahertz-generation-detection",
+    label: "THz generation or detection",
+    domain: "optical-phononic",
+    valueKinds: ["categorical"],
+    categoricalOptions: ["Generation", "Detection", "Generation and detection"],
+  },
   {
     id: "electrical-class",
     label: "Electrical class",
@@ -482,8 +630,20 @@ function buildLegacyStructuredProperties(): StructuredElectrodynamicProperty[] {
   return records;
 }
 
+/**
+ * Preserved only as an auditable migration layer. These descriptions are not
+ * part of the active modelling registry because their original cards did not
+ * retain property-level sources or measurement conditions.
+ */
+export const legacyElectrodynamicProperties = buildLegacyStructuredProperties();
+
+/**
+ * The active registry is deliberately fail-closed: only records with a
+ * traceable source and explicit evidence basis participate in filtering,
+ * annotations, exports, and the electrodynamic dashboard.
+ */
 export const structuredElectrodynamicProperties =
-  buildLegacyStructuredProperties();
+  curatedElectrodynamicProperties;
 
 export const propertiesByMaterialId = new Map<
   string,
@@ -565,14 +725,10 @@ function numericBounds(
 
   const minimum = property.minimumValue;
   const maximum = property.maximumValue;
-  if (!Number.isFinite(minimum) && !Number.isFinite(maximum)) return undefined;
+  if (!Number.isFinite(minimum) || !Number.isFinite(maximum)) return undefined;
 
-  const lower = Number.isFinite(minimum)
-    ? (minimum as number)
-    : (maximum as number);
-  const upper = Number.isFinite(maximum)
-    ? (maximum as number)
-    : (minimum as number);
+  const lower = minimum as number;
+  const upper = maximum as number;
   if (lower > upper) return undefined;
   return [lower, upper];
 }
@@ -597,8 +753,6 @@ export function matchesPropertyFilter(
     return allowedValues.has(normalizedText(property.categoricalValue));
   }
 
-  const bounds = numericBounds(property);
-  if (!bounds) return false;
   if (
     filter.unit &&
     !arePropertyUnitsCompatible(
@@ -617,6 +771,26 @@ export function matchesPropertyFilter(
     ? (filter.maximumValue as number)
     : Number.POSITIVE_INFINITY;
   if (requestedMinimum > requestedMaximum) return false;
+
+  const hasMinimum = Number.isFinite(property.minimumValue);
+  const hasMaximum = Number.isFinite(property.maximumValue);
+  if (!Number.isFinite(property.numericValue) && hasMinimum !== hasMaximum) {
+    if (hasMinimum) {
+      return (
+        Number.isFinite(filter.minimumValue) &&
+        !Number.isFinite(filter.maximumValue) &&
+        (property.minimumValue as number) >= requestedMinimum
+      );
+    }
+    return (
+      Number.isFinite(filter.maximumValue) &&
+      !Number.isFinite(filter.minimumValue) &&
+      (property.maximumValue as number) <= requestedMaximum
+    );
+  }
+
+  const bounds = numericBounds(property);
+  if (!bounds) return false;
 
   return bounds[1] >= requestedMinimum && bounds[0] <= requestedMaximum;
 }

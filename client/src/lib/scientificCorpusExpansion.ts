@@ -1,6 +1,7 @@
 import type {
   EvidenceSource,
   MaterialPhase,
+  RamanEvidenceType,
   RamanMode,
   RamanSpectrum,
 } from "./comparisonEngine";
@@ -61,10 +62,11 @@ export const expandedScientificSources = [
     ...sourceDefaults,
   },
   {
-    id: "src-corundum-baran-2002",
+    id: "src-corundum-kadleikova-2001",
     title: "Raman spectra of synthetic sapphire",
     kind: "publication",
-    publicationYear: 2002,
+    authors: ["M. Kadleíková", "J. Breza", "M. Veselý"],
+    publicationYear: 2001,
     doi: "10.1016/S0026-2692(01)00087-8",
     permanentUrl: "https://doi.org/10.1016/S0026-2692(01)00087-8",
     ...sourceDefaults,
@@ -74,6 +76,7 @@ export const expandedScientificSources = [
     title:
       "Influence of the crystal texture on Raman spectroscopy of AlN films prepared by pulse laser deposition",
     kind: "publication",
+    authors: ["J. Wang", "D. Chen", "Y. Xu", "Q. Liu", "L. Zhang"],
     publicationYear: 2013,
     doi: "10.1155/2013/103602",
     permanentUrl: "https://doi.org/10.1155/2013/103602",
@@ -115,11 +118,12 @@ export const expandedScientificSources = [
     ...sourceDefaults,
   },
   {
-    id: "src-cuprite-qin-2022",
+    id: "src-cuprite-chang-2023",
     title:
-      "In situ Raman study of copper and copper oxide catalysts under reaction conditions",
+      "In situ surface/interface generation on Cu2O nanostructures toward enhanced electrocatalytic CO2 reduction to ethylene using operando spectroscopy",
     kind: "publication",
-    publicationYear: 2022,
+    authors: ["F. Chang", "Y. Liu", "J. Wei", "L. Yang", "Z. Bai"],
+    publicationYear: 2023,
     doi: "10.1039/D2QI01977A",
     permanentUrl: "https://doi.org/10.1039/D2QI01977A",
     ...sourceDefaults,
@@ -380,7 +384,7 @@ export const expandedScientificMaterialDefinitions = [
         "Corundum-structure alpha-Al2O3 represented by its seven allowed Raman phonons.",
       collectionIds: ["12d8ba7d", "499e563f", "86a2fa56"],
     },
-    "src-corundum-baran-2002",
+    "src-corundum-kadleikova-2001",
   ),
   materialDefinition(
     {
@@ -478,7 +482,7 @@ export const expandedScientificMaterialDefinitions = [
         "Cubic copper(I) oxide represented by experimentally reported cuprite Raman features.",
       collectionIds: ["86a2fa56"],
     },
-    "src-cuprite-qin-2022",
+    "src-cuprite-chang-2023",
   ),
   materialDefinition(
     {
@@ -711,6 +715,7 @@ function expandedMode(
     readonly symmetry?: string;
     readonly assignment: string;
     readonly fwhmCm1?: number;
+    readonly evidenceType?: RamanEvidenceType;
   },
 ): RamanMode {
   return {
@@ -721,7 +726,7 @@ function expandedMode(
     symmetry: details.symmetry,
     assignment: details.assignment,
     fwhmCm1: details.fwhmCm1,
-    evidenceType: "experimental",
+    evidenceType: details.evidenceType ?? "experimental",
     sourceId,
   };
 }
@@ -733,6 +738,7 @@ type ModeInput = readonly [
   symmetry: string | undefined,
   assignment: string,
   fwhmCm1?: number,
+  evidenceType?: RamanEvidenceType,
 ];
 
 function spectrum(
@@ -747,12 +753,21 @@ function spectrum(
     materialId,
     label,
     modes: modes.map(
-      ([suffix, shift, uncertainty, symmetry, assignment, fwhm]) =>
+      ([
+        suffix,
+        shift,
+        uncertainty,
+        symmetry,
+        assignment,
+        fwhm,
+        evidenceType,
+      ]) =>
         expandedMode(materialId, suffix, shift, sourceId, {
           uncertaintyCm1: uncertainty,
           symmetry,
           assignment,
           fwhmCm1: fwhm,
+          evidenceType,
         }),
     ),
     conditions,
@@ -830,33 +845,40 @@ export const expandedScientificSpectra = [
   ),
   spectrum(
     ids.corundum,
-    "src-corundum-baran-2002",
-    "Alpha-alumina symmetry-allowed Raman phonons",
+    "src-corundum-kadleikova-2001",
+    "Center-region Raman spectrum of cryogenically aged synthetic sapphire",
     [
-      ["eg-378", 378, 1, "Eg", "Corundum lattice phonon"],
-      ["a1g-418", 418, 1, "A1g", "Corundum lattice phonon"],
-      ["eg-432", 432, 1, "Eg", "Corundum lattice phonon"],
-      ["eg-451", 451, 1, "Eg", "Corundum lattice phonon"],
-      ["eg-578", 578, 1, "Eg", "Corundum lattice phonon"],
-      ["a1g-645", 645, 1, "A1g", "Corundum lattice phonon"],
-      ["eg-751", 751, 1, "Eg", "Corundum lattice phonon"],
+      ["eg-376", 376, 1, "Eg", "Corundum lattice phonon"],
+      ["a1g-414", 414, 1, "A1g", "Corundum lattice phonon"],
+      ["eg-428", 428, 1, "Eg", "Corundum lattice phonon"],
+      ["eg-440", 440, 1, "Eg", "Corundum lattice phonon"],
+      ["eg-573", 573, 1, "Eg", "Corundum lattice phonon"],
+      ["a1g-642", 642, 1, "A1g", "Corundum lattice phonon"],
+      ["eg-748", 748, 1, "Eg", "Corundum lattice phonon"],
     ],
     {
+      excitationWavelengthNm: 632.8,
       temperatureK: 293,
-      sampleForm: "alpha-Al2O3 synthetic sapphire reference",
+      orientation: "(0001)-oriented single crystal",
+      sampleForm:
+        "center of a 36 mm diameter, 5 mm thick synthetic-sapphire cryostat window after two years at liquid-nitrogen temperature",
+      notes:
+        "Room-temperature micro-Raman measurement over 100-800 cm-1 with 632.8 nm excitation, an approximately 1 micrometer spot, and instrument resolution better than 1.3 cm-1. The source's off-center 724.6 cm-1 point-defect band and boundary fluorescence are specimen-position effects and are not included in this center-region spectrum.",
     },
   ),
   spectrum(
     ids.aluminumNitride,
     "src-aln-wang-2013",
-    "Wurtzite AlN Raman-active phonons",
+    "Wurtzite AlN measured peaks and literature-compiled reference phonons",
     [
       [
         "e2-low",
         248.6,
         0.2,
         "E2(low)",
-        "Low-frequency nonpolar optical phonon",
+        "Literature-compiled low-frequency nonpolar optical phonon",
+        undefined,
+        "reference",
       ],
       ["a1-to", 611, 0.2, "A1(TO)", "Transverse optical phonon"],
       [
@@ -866,15 +888,39 @@ export const expandedScientificSpectra = [
         "E2(high)",
         "High-frequency nonpolar optical phonon",
       ],
-      ["e1-to", 670.8, 0.2, "E1(TO)", "Transverse optical phonon"],
-      ["a1-lo", 890, 0.2, "A1(LO)", "Longitudinal optical phonon"],
-      ["e1-lo", 912, 0.2, "E1(LO)", "Longitudinal optical phonon"],
+      [
+        "e1-to",
+        670.8,
+        0.2,
+        "E1(TO)",
+        "Literature-compiled transverse optical phonon",
+        undefined,
+        "reference",
+      ],
+      [
+        "a1-lo",
+        890,
+        0.2,
+        "A1(LO)",
+        "Literature-compiled longitudinal optical phonon",
+        undefined,
+        "reference",
+      ],
+      [
+        "e1-lo",
+        912,
+        0.2,
+        "E1(LO)",
+        "Literature-compiled longitudinal optical phonon",
+        undefined,
+        "reference",
+      ],
     ],
     {
       temperatureK: 293,
       sampleForm: "wurtzite AlN film",
       notes:
-        "Peak positions carry the uncertainty reported in the source table.",
+        "Wang et al. directly observed A1(TO) at 611 cm-1 and E2(high) at 657.4 cm-1 in the PLD film. E2(low), E1(TO), A1(LO), and E1(LO) are unstrained-AlN values compiled in the paper's literature table and are marked as reference evidence.",
     },
   ),
   spectrum(
@@ -925,17 +971,18 @@ export const expandedScientificSpectra = [
   ),
   spectrum(
     ids.cuprite,
-    "src-cuprite-qin-2022",
-    "Cuprite Raman features",
+    "src-cuprite-chang-2023",
+    "Operando Cu2O-nanostructure Raman features",
     [
       ["218", 218, 1, undefined, "Characteristic second-order cuprite feature"],
       ["t2g-527", 527, 1, "T2g", "Raman-active cuprite lattice vibration"],
       ["623", 623, 1, "T1u", "Experimentally observed cuprite feature"],
     ],
     {
-      sampleForm: "phase-confirmed Cu2O catalyst",
+      sampleForm:
+        "Cu2O nanostructured electrocatalyst under operando CO2-reduction conditions",
       notes:
-        "Includes the experimentally reported diagnostic features without promoting them all to first-order fundamentals.",
+        "These state- and reaction-conditioned diagnostic features are not an unconstrained pristine-bulk Cu2O reference and are not all promoted to first-order fundamentals.",
     },
   ),
   spectrum(
