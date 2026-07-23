@@ -200,147 +200,228 @@ export function SpectralView({
         <span className="flex flex-wrap gap-3 normal-case tracking-normal">
           <span>│ Raman mode</span>
           <span className="text-orange-300">◆ pairwise match</span>
-          <span className="text-fuchsia-300">◆ shared by ≥3</span>
+          <span className="text-cyan-300">✦ shared by ≥3</span>
         </span>
       </div>
 
-      <div className="relative overflow-hidden rounded-md border border-white/10 bg-[#0b0f1a]">
-        <div className="pointer-events-none absolute inset-x-36 top-0 bottom-0">
-          {Array.from({ length: 11 }, (_, index) => (
-            <div
-              key={index}
-              className="absolute inset-y-0 border-l border-white/[0.045]"
-              style={{ left: `${index * 10}%` }}
-            />
-          ))}
-        </div>
-        {materials.map((material) => {
-          const materialModes = modesByMaterial.get(material.id) ?? [];
-          const color = colorById.get(material.id) ?? "#67e8f9";
-          return (
-            <div
-              key={material.id}
-              className="grid min-h-16 grid-cols-[9rem_minmax(34rem,1fr)] border-b border-white/[0.06] last:border-b-0"
-            >
-              <div className="flex min-w-0 items-center gap-2 border-r border-white/[0.06] px-3">
-                <span
-                  className="h-2 w-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: color }}
-                  aria-hidden="true"
+      <div className="overflow-x-auto rounded-sm border border-white/10 bg-[#050a0e]">
+        <div className="relative min-w-[48rem]">
+          <div className="pointer-events-none absolute inset-0 grid grid-cols-[11rem_minmax(0,1fr)]">
+            <div />
+            <div className="relative mx-4">
+              {Array.from({ length: 11 }, (_, index) => (
+                <div
+                  key={index}
+                  className="absolute inset-y-0 border-l border-white/[0.045]"
+                  style={{ left: `${index * 10}%` }}
                 />
-                <div className="min-w-0">
-                  <div className="truncate font-mono text-[11px] text-slate-200">
-                    {material.name}
-                  </div>
-                  <div className="truncate font-mono text-[10px] text-slate-500">
-                    {material.formula}
-                  </div>
-                </div>
-              </div>
-              <div className="relative mx-4 my-2 min-h-12">
-                <div className="absolute inset-x-0 top-1/2 border-t border-white/15" />
-                {materialModes.map((mode) => {
-                  const key = `${material.id}:${mode.id}`;
-                  const isPairwise = pairwiseModeIds.has(key);
-                  const isStrong = strongModeIds.has(key);
-                  const modeDetail = [
-                    `${labelFor(materialById, material.id)} Raman mode`,
-                    `${mode.shiftCm1} inverse centimeters`,
-                    `${(mode.shiftCm1 * CM1_TO_THZ).toFixed(2)} terahertz`,
-                    mode.symmetry ? `symmetry ${mode.symmetry}` : undefined,
-                    mode.assignment
-                      ? `assignment ${mode.assignment}`
-                      : undefined,
-                    `${mode.evidenceType} evidence`,
-                    mode.sourceId ? `source ${mode.sourceId}` : "source gap",
-                  ]
-                    .filter(Boolean)
-                    .join("; ");
+              ))}
+            </div>
+          </div>
+
+          <div className="relative z-[1] grid grid-cols-[11rem_minmax(0,1fr)] border-b border-white/[0.08] bg-[#070c10]">
+            <div className="flex items-center border-r border-white/[0.06] px-3 font-mono text-[9px] uppercase tracking-[0.18em] text-slate-600">
+              Frequency ruler
+            </div>
+            <div className="px-4 py-2">
+              <div
+                className="h-3 rounded-sm border border-white/[0.06] opacity-70"
+                style={{
+                  background:
+                    "linear-gradient(90deg, rgba(99,102,241,.28), rgba(34,211,238,.25) 28%, rgba(52,211,153,.23) 52%, rgba(251,191,36,.22) 72%, rgba(248,113,113,.22))",
+                }}
+              />
+              <div className="mt-1 flex justify-between font-mono text-[8px] text-slate-600">
+                {Array.from({ length: 11 }, (_, index) => {
+                  const shift =
+                    frequencyRangeCm1[0] +
+                    ((frequencyRangeCm1[1] - frequencyRangeCm1[0]) * index) /
+                      10;
                   return (
-                    <button
-                      key={mode.id}
-                      type="button"
-                      aria-label={modeDetail}
-                      title={modeDetail}
-                      className="group absolute top-1/2 z-10 flex h-11 w-6 -translate-x-1/2 -translate-y-1/2 touch-manipulation items-center justify-center rounded-sm bg-transparent focus-visible:z-30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
-                      style={{
-                        left: `${percentAt(mode.shiftCm1, frequencyRangeCm1)}%`,
-                      }}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`w-px ${isStrong ? "h-10" : isPairwise ? "h-8" : "h-5"}`}
-                        style={{
-                          backgroundColor: isStrong
-                            ? "#e879f9"
-                            : isPairwise
-                              ? "#fb923c"
-                              : color,
-                          boxShadow: isStrong
-                            ? "0 0 10px #e879f9"
-                            : isPairwise
-                              ? "0 0 7px #fb923c"
-                              : undefined,
-                        }}
-                      />
-                      <span className="pointer-events-none absolute left-1/2 top-full z-40 mt-1 hidden -translate-x-1/2 whitespace-nowrap rounded border border-white/15 bg-slate-950 px-2 py-1 font-mono text-[10px] text-slate-200 shadow-xl group-hover:block group-focus:block">
-                        {mode.shiftCm1} cm⁻¹ ·{" "}
-                        {(mode.shiftCm1 * CM1_TO_THZ).toFixed(2)} THz
-                        {mode.symmetry ? ` · ${mode.symmetry}` : ""}
-                        {mode.assignment ? ` · ${mode.assignment}` : ""}
+                    <span key={index} className="text-center">
+                      <span className="block">{Math.round(shift)}</span>
+                      <span className="block text-cyan-500/60">
+                        {(shift * CM1_TO_THZ).toFixed(1)}
                       </span>
-                    </button>
-                  );
-                })}
-                {sharedBands.map((band) => {
-                  if (!band.participatingMaterialIds.includes(material.id))
-                    return null;
-                  if (
-                    band.centerShiftCm1 < frequencyRangeCm1[0] ||
-                    band.centerShiftCm1 > frequencyRangeCm1[1]
-                  ) {
-                    return null;
-                  }
-                  return (
-                    <button
-                      key={`${band.id}:${material.id}`}
-                      type="button"
-                      aria-label={`Shared band at ${band.centerShiftCm1.toFixed(1)} inverse centimeters; ${band.participantCount} participating materials`}
-                      className="absolute inset-y-0 z-20 min-w-2 -translate-x-1/2 rounded-sm border border-fuchsia-300/40 bg-fuchsia-400/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
-                      style={{
-                        left: `${percentAt(band.centerShiftCm1, frequencyRangeCm1)}%`,
-                        width: `${Math.max(0.5, (band.spreadCm1 / Math.max(1, frequencyRangeCm1[1] - frequencyRangeCm1[0])) * 100)}%`,
-                      }}
-                      title={band.participatingMaterialIds
-                        .map((id) => labelFor(materialById, id))
-                        .join(" · ")}
-                      onClick={() => setSelectedBandId(band.id)}
-                    />
+                    </span>
                   );
                 })}
               </div>
             </div>
-          );
-        })}
-        <div className="grid grid-cols-[9rem_minmax(34rem,1fr)] border-t border-white/10 bg-white/[0.015]">
-          <div className="px-3 py-2 font-mono text-[9px] uppercase tracking-wider text-slate-600">
-            Raman shift
           </div>
-          <div className="flex justify-between px-4 py-2 font-mono text-[9px] text-slate-500">
-            {Array.from({ length: 6 }, (_, index) => {
-              const value =
-                frequencyRangeCm1[0] +
-                ((frequencyRangeCm1[1] - frequencyRangeCm1[0]) * index) / 5;
-              return <span key={index}>{Math.round(value)}</span>;
-            })}
+
+          {materials.map((material, materialIndex) => {
+            const materialModes = modesByMaterial.get(material.id) ?? [];
+            const color = colorById.get(material.id) ?? "#67e8f9";
+            const groupLabel = material.collectionIds.includes("bismuth")
+              ? "Bismuth compounds"
+              : material.collectionIds.includes("magnesium")
+                ? "Magnesium compounds"
+                : materialIndex === 0
+                  ? "Selected material phases"
+                  : undefined;
+            const previousMaterial = materials[materialIndex - 1];
+            const previousGroupLabel = previousMaterial?.collectionIds.includes(
+              "bismuth",
+            )
+              ? "Bismuth compounds"
+              : previousMaterial?.collectionIds.includes("magnesium")
+                ? "Magnesium compounds"
+                : undefined;
+            const showGroupHeader =
+              groupLabel !== undefined && groupLabel !== previousGroupLabel;
+            return (
+              <div key={material.id} className="relative z-[1]">
+                {showGroupHeader && (
+                  <div
+                    className="border-b border-white/[0.06] px-4 py-1.5 font-mono text-[9px] uppercase tracking-[0.18em]"
+                    style={{
+                      color:
+                        groupLabel === "Bismuth compounds"
+                          ? "#fb923c"
+                          : groupLabel === "Magnesium compounds"
+                            ? "#34d399"
+                            : "#22d3ee",
+                      background:
+                        groupLabel === "Bismuth compounds"
+                          ? "rgba(251,146,60,.055)"
+                          : groupLabel === "Magnesium compounds"
+                            ? "rgba(52,211,153,.055)"
+                            : "rgba(34,211,238,.04)",
+                    }}
+                  >
+                    {groupLabel}
+                  </div>
+                )}
+                <div className="grid min-h-[30px] grid-cols-[11rem_minmax(0,1fr)] border-b border-white/[0.06] last:border-b-0">
+                  <div className="flex min-w-0 items-center gap-2 border-r border-white/[0.06] px-3">
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: color }}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0">
+                      <div className="truncate font-mono text-[10px] text-slate-200">
+                        {material.name}
+                      </div>
+                      <div className="truncate font-mono text-[8px] text-slate-600">
+                        {material.formula}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="relative mx-4 my-px min-h-7">
+                    <div className="absolute inset-x-0 top-1/2 border-t border-white/15" />
+                    {materialModes.map((mode) => {
+                      const key = `${material.id}:${mode.id}`;
+                      const isPairwise = pairwiseModeIds.has(key);
+                      const isStrong = strongModeIds.has(key);
+                      const modeDetail = [
+                        `${labelFor(materialById, material.id)} Raman mode`,
+                        `${mode.shiftCm1} inverse centimeters`,
+                        `${(mode.shiftCm1 * CM1_TO_THZ).toFixed(2)} terahertz`,
+                        mode.symmetry ? `symmetry ${mode.symmetry}` : undefined,
+                        mode.assignment
+                          ? `assignment ${mode.assignment}`
+                          : undefined,
+                        `${mode.evidenceType} evidence`,
+                        mode.sourceId
+                          ? `source ${mode.sourceId}`
+                          : "source gap",
+                      ]
+                        .filter(Boolean)
+                        .join("; ");
+                      return (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          aria-label={modeDetail}
+                          title={modeDetail}
+                          className="group absolute top-1/2 z-10 flex h-8 w-5 -translate-x-1/2 -translate-y-1/2 touch-manipulation items-center justify-center rounded-sm bg-transparent focus-visible:z-30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+                          style={{
+                            left: `${percentAt(mode.shiftCm1, frequencyRangeCm1)}%`,
+                          }}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`w-px ${isStrong ? "h-7" : isPairwise ? "h-6" : "h-4"}`}
+                            style={{
+                              backgroundColor: isStrong
+                                ? "#fbbf24"
+                                : isPairwise
+                                  ? "#fb923c"
+                                  : color,
+                              boxShadow: isStrong
+                                ? "0 0 10px #fbbf24, 0 0 3px #ffffff"
+                                : isPairwise
+                                  ? "0 0 7px #fb923c"
+                                  : undefined,
+                            }}
+                          />
+                          <span className="pointer-events-none absolute left-1/2 top-full z-40 mt-1 hidden -translate-x-1/2 whitespace-nowrap rounded border border-white/15 bg-slate-950 px-2 py-1 font-mono text-[10px] text-slate-200 shadow-xl group-hover:block group-focus:block">
+                            {mode.shiftCm1} cm⁻¹ ·{" "}
+                            {(mode.shiftCm1 * CM1_TO_THZ).toFixed(2)} THz
+                            {mode.symmetry ? ` · ${mode.symmetry}` : ""}
+                            {mode.assignment ? ` · ${mode.assignment}` : ""}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {sharedBands.map((band) => {
+                      if (band.participantCount < 3) return null;
+                      if (!band.participatingMaterialIds.includes(material.id))
+                        return null;
+                      if (
+                        band.centerShiftCm1 < frequencyRangeCm1[0] ||
+                        band.centerShiftCm1 > frequencyRangeCm1[1]
+                      ) {
+                        return null;
+                      }
+                      return (
+                        <button
+                          key={`${band.id}:${material.id}`}
+                          type="button"
+                          aria-label={`Shared band at ${band.centerShiftCm1.toFixed(1)} inverse centimeters; ${band.participantCount} participating materials`}
+                          className="absolute top-1/2 z-20 grid h-8 w-4 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-sm bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+                          style={{
+                            left: `${percentAt(band.centerShiftCm1, frequencyRangeCm1)}%`,
+                          }}
+                          title={band.participatingMaterialIds
+                            .map((id) => labelFor(materialById, id))
+                            .join(" · ")}
+                          onClick={() => setSelectedBandId(band.id)}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="absolute top-0.5 h-1.5 w-1.5 rotate-45 border border-cyan-200/70 bg-[#071116] shadow-[0_0_4px_rgba(34,211,238,.65)]"
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+          <div className="relative z-[1] grid grid-cols-[11rem_minmax(0,1fr)] border-t border-white/10 bg-[#070c10]">
+            <div className="px-3 py-2 font-mono text-[9px] uppercase tracking-wider text-slate-600">
+              Raman shift
+            </div>
+            <div className="flex justify-between px-4 py-2 font-mono text-[9px] text-slate-500">
+              {Array.from({ length: 6 }, (_, index) => {
+                const value =
+                  frequencyRangeCm1[0] +
+                  ((frequencyRangeCm1[1] - frequencyRangeCm1[0]) * index) / 5;
+                return <span key={index}>{Math.round(value)}</span>;
+              })}
+            </div>
           </div>
         </div>
       </div>
 
       {selectedBand && (
-        <div className="rounded-md border border-fuchsia-300/25 bg-fuchsia-400/[0.06] px-4 py-3 text-xs text-slate-300">
+        <div className="rounded-md border border-cyan-300/25 bg-cyan-300/[0.045] px-4 py-3 text-xs text-slate-300">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-mono text-fuchsia-200">
+            <span className="font-mono text-cyan-200">
               Shared band {selectedBand.centerShiftCm1.toFixed(1)} cm⁻¹ ·{" "}
               {selectedBand.participantCount}/
               {selectedBand.totalSelectedMaterialCount}
@@ -912,7 +993,7 @@ export function ModeTable({
           </table>
         ) : (
           <table className="min-w-[78rem] w-full border-collapse text-[10px]">
-            <thead className="sticky top-0 z-10 bg-[#111827] font-mono uppercase tracking-wider text-fuchsia-300">
+            <thead className="sticky top-0 z-10 bg-[#090e13] font-mono uppercase tracking-wider text-cyan-300">
               <tr>
                 {[
                   "Center",
@@ -940,7 +1021,7 @@ export function ModeTable({
                   key={band.id}
                   className="border-b border-white/[0.055] align-top hover:bg-white/[0.02]"
                 >
-                  <td className="px-3 py-2 font-mono text-fuchsia-200">
+                  <td className="px-3 py-2 font-mono text-amber-200">
                     {band.centerShiftCm1.toFixed(1)}
                   </td>
                   <td className="px-3 py-2 font-mono text-slate-400">

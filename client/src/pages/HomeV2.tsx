@@ -7,7 +7,6 @@ import {
 } from "react";
 import {
   AlertTriangle,
-  Atom,
   Database,
   Download,
   FileCode2,
@@ -25,6 +24,7 @@ import {
   SpectralView,
 } from "@/components/explorer/ExplorerViews";
 import { PropertyDiscoveryPanel } from "@/components/explorer/PropertyDiscoveryPanel";
+import { Slider } from "@/components/ui/slider";
 import {
   clusterSharedBands,
   computePairwiseMatches,
@@ -87,18 +87,18 @@ type ExplorerTab = "spectral" | "matrix" | "scatter" | "table" | "properties";
 
 const STORAGE_KEY = "raman-mode-explorer:v2:workspace";
 const PALETTE = [
+  "#f97316",
   "#22d3ee",
-  "#e879f9",
-  "#60a5fa",
-  "#a78bfa",
+  "#4ade80",
+  "#facc15",
   "#2dd4bf",
   "#fb7185",
-  "#facc15",
-  "#4ade80",
-  "#f472b6",
   "#38bdf8",
-  "#c084fc",
-  "#f97316",
+  "#a3e635",
+  "#fb923c",
+  "#34d399",
+  "#eab308",
+  "#06b6d4",
 ] as const;
 
 const sessionCatalog: ComparisonSessionCatalog = {
@@ -159,11 +159,12 @@ const propertyRecordById = new Map(
 );
 
 function freshWorkspace(): ComparisonWorkspaceState {
+  const session = createComparisonSession(sessionCatalog, "bi-mg", {
+    frequencyRangeCm1: defaultBiMgRange,
+    minimumParticipants: 2,
+  });
   return {
-    session: createComparisonSession(sessionCatalog, "bi-mg", {
-      frequencyRangeCm1: defaultBiMgRange,
-      minimumParticipants: 2,
-    }),
+    session: { ...session, activePair: undefined },
     tableMode: "pairwise",
   };
 }
@@ -272,13 +273,17 @@ function Readout({
   accent: string;
 }) {
   return (
-    <div className="rounded-md border border-white/[0.08] bg-white/[0.018] px-4 py-3">
-      <div className="font-mono text-xl" style={{ color: accent }}>
+    <div
+      className="rounded-sm border border-white/[0.08] bg-[#080d12] px-5 py-4 shadow-[0_8px_28px_rgba(0,0,0,.18)]"
+      style={{ borderTop: `2px solid ${accent}` }}
+    >
+      <div
+        className="font-mono text-[28px] font-semibold leading-none tracking-[-0.02em]"
+        style={{ color: accent }}
+      >
         {value}
       </div>
-      <div className="mt-0.5 text-[10px] uppercase tracking-wider text-slate-500">
-        {label}
-      </div>
+      <div className="mt-2 text-[11px] text-slate-500">{label}</div>
     </div>
   );
 }
@@ -291,12 +296,11 @@ function Panel({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-lg border border-white/[0.09] bg-[#111827]/80 shadow-2xl shadow-black/10">
-      <div className="flex items-center gap-2 border-b border-white/[0.07] px-4 py-2 font-mono text-[9px] uppercase tracking-[0.18em] text-cyan-300/70">
-        <span className="h-1.5 w-1.5 rounded-full bg-cyan-300/70 shadow-[0_0_8px_#67e8f9]" />
+    <section className="relative rounded-md border border-white/[0.09] bg-[#090e13] shadow-[inset_0_1px_0_rgba(255,255,255,.035),0_10px_30px_rgba(0,0,0,.22)]">
+      <div className="absolute -top-px left-5 z-10 border-x border-cyan-300/25 bg-[#090e13] px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.18em] text-cyan-300/80">
         {label}
       </div>
-      <div className="p-4 lg:p-5">{children}</div>
+      <div className="p-4 pt-7 lg:p-5 lg:pt-7">{children}</div>
     </section>
   );
 }
@@ -405,26 +409,6 @@ export default function HomeV2() {
     () => new Set(comparisonPairs.map(unorderedPairKey)),
     [comparisonPairs],
   );
-  const effectiveActivePair = useMemo(() => {
-    if (
-      session.activePair &&
-      pairKeys.has(unorderedPairKey(session.activePair))
-    )
-      return session.activePair;
-    return comparisonPairs[0];
-  }, [comparisonPairs, pairKeys, session.activePair]);
-
-  useEffect(() => {
-    if (
-      effectiveActivePair &&
-      !pairsEqual(session.activePair, effectiveActivePair)
-    ) {
-      updateSession((current) =>
-        setActiveMaterialPair(current, effectiveActivePair),
-      );
-    }
-  }, [effectiveActivePair, session.activePair, updateSession]);
-
   const pairwiseMatches = useMemo(
     () =>
       computePairwiseMatches(
@@ -440,6 +424,48 @@ export default function HomeV2() {
       })),
     [comparisonPairs, selectedModesInRange, session.toleranceCm1],
   );
+  const strongestAvailablePair = useMemo(() => {
+    const countByPair = new Map<
+      string,
+      { pair: MaterialPair; count: number }
+    >();
+    for (const match of pairwiseMatches) {
+      const pair: MaterialPair = [match.materialAId, match.materialBId];
+      const key = unorderedPairKey(pair);
+      const existing = countByPair.get(key);
+      if (existing) existing.count += 1;
+      else countByPair.set(key, { pair, count: 1 });
+    }
+    return (
+      Array.from(countByPair.values()).sort(
+        (left, right) =>
+          right.count - left.count ||
+          unorderedPairKey(left.pair).localeCompare(
+            unorderedPairKey(right.pair),
+          ),
+      )[0]?.pair ?? comparisonPairs[0]
+    );
+  }, [comparisonPairs, pairwiseMatches]);
+  const effectiveActivePair = useMemo(() => {
+    if (
+      session.activePair &&
+      pairKeys.has(unorderedPairKey(session.activePair))
+    )
+      return session.activePair;
+    return strongestAvailablePair;
+  }, [pairKeys, session.activePair, strongestAvailablePair]);
+
+  useEffect(() => {
+    if (
+      effectiveActivePair &&
+      !pairsEqual(session.activePair, effectiveActivePair)
+    ) {
+      updateSession((current) =>
+        setActiveMaterialPair(current, effectiveActivePair),
+      );
+    }
+  }, [effectiveActivePair, session.activePair, updateSession]);
+
   const allSharedBands = useMemo(
     () =>
       selectionState.canCompare
@@ -607,6 +633,7 @@ export default function HomeV2() {
         ...current,
         session: normalizeParticipantThreshold({
           ...loaded,
+          activePair: undefined,
           frequencyRangeCm1: loaded.selectedMaterialIds.length
             ? dataRangeForMaterialIds(loaded.selectedMaterialIds)
             : completeCatalogRange,
@@ -708,43 +735,189 @@ export default function HomeV2() {
   const currentPresetCuration = curationRecordCatalog.filter(
     ({ collectionId }) => collectionId === session.presetId,
   );
+  const matchedPairCount = new Set(
+    pairwiseMatches.map(({ materialAId, materialBId }) =>
+      materialAId < materialBId
+        ? `${materialAId}\u0000${materialBId}`
+        : `${materialBId}\u0000${materialAId}`,
+    ),
+  ).size;
+  const pairSummaries = Array.from(
+    pairwiseMatches
+      .reduce((summaryByPair, match) => {
+        const pair: MaterialPair = [match.materialAId, match.materialBId];
+        const key = unorderedPairKey(pair);
+        const summary = summaryByPair.get(key) ?? {
+          pair,
+          count: 0,
+          shiftsCm1: [] as number[],
+        };
+        summary.count += 1;
+        summary.shiftsCm1.push(match.centerShiftCm1);
+        summaryByPair.set(key, summary);
+        return summaryByPair;
+      }, new Map<string, { pair: MaterialPair; count: number; shiftsCm1: number[] }>())
+      .values(),
+  ).sort(
+    (left, right) =>
+      right.count - left.count ||
+      unorderedPairKey(left.pair).localeCompare(unorderedPairKey(right.pair)),
+  );
+  const sidebarGroups = isRectangularBiMg
+    ? [
+        {
+          label: "Bismuth",
+          materialIds: selectedBismuthIds,
+          accent: "#fb923c",
+        },
+        {
+          label: "Magnesium",
+          materialIds: selectedMagnesiumIds,
+          accent: "#34d399",
+        },
+      ]
+    : [
+        {
+          label:
+            comparisonPresetCatalog.find(({ id }) => id === session.presetId)
+              ?.label ?? "Selected phases",
+          materialIds: session.selectedMaterialIds,
+          accent: "#22d3ee",
+        },
+      ];
+  const summaryReadouts = (
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <Readout
+        value={pairwiseMatches.length}
+        label={
+          isRectangularBiMg
+            ? "Overlapping Modes Identified"
+            : "Pairwise Mode Matches"
+        }
+        accent="#fb923c"
+      />
+      <Readout
+        value={matchedPairCount}
+        label={
+          isRectangularBiMg
+            ? "Compound Pairs with Overlaps"
+            : "Material Pairs with Matches"
+        }
+        accent="#22d3ee"
+      />
+      <Readout
+        value={
+          isRectangularBiMg
+            ? selectedBismuthIds.length
+            : selectedMaterials.length
+        }
+        label={
+          isRectangularBiMg
+            ? "Bismuth Compounds Studied"
+            : "Material Phases Studied"
+        }
+        accent="#fbbf24"
+      />
+      <Readout
+        value={
+          isRectangularBiMg ? selectedMagnesiumIds.length : sharedBands.length
+        }
+        label={
+          isRectangularBiMg
+            ? "Magnesium Compounds Studied"
+            : `Shared Bands ≥${session.minimumParticipants}`
+        }
+        accent="#34d399"
+      />
+    </div>
+  );
+  const controlRangeMaximum = Math.max(
+    session.frequencyRangeCm1[1],
+    dataRangeForMaterialIds(session.selectedMaterialIds)[1],
+  );
 
   return (
-    <div className="min-h-screen bg-[#0a0f1b] text-slate-200 print:bg-white print:text-black">
-      <header className="border-b border-white/[0.08] bg-[#0d1423]/95 px-4 py-3 backdrop-blur lg:px-7 print:hidden">
-        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-4">
+    <div className="min-h-screen bg-[#05090d] text-slate-200 print:bg-white print:text-black">
+      <header className="border-b border-cyan-300/15 bg-[#05090d]/95 px-4 py-3 backdrop-blur lg:px-7 print:hidden">
+        <div className="flex w-full flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="grid h-10 w-10 place-items-center rounded-lg border border-cyan-300/25 bg-cyan-300/[0.07] text-cyan-200 shadow-[0_0_22px_rgba(34,211,238,.08)]">
-              <Atom size={22} aria-hidden="true" />
+            <div className="grid h-11 w-11 place-items-center rounded-md border border-cyan-300/30 bg-cyan-300/[0.06] text-cyan-300 shadow-[0_0_22px_rgba(34,211,238,.08)]">
+              <svg
+                width="24"
+                height="22"
+                viewBox="0 0 22 20"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M1 17 C4 17 6 4 11 3 C16 4 18 17 21 17"
+                  stroke="#22d3ee"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+                <line
+                  x1="1"
+                  y1="17"
+                  x2="21"
+                  y2="17"
+                  stroke="rgba(34,211,238,.35)"
+                  strokeWidth=".75"
+                />
+                <circle cx="11" cy="3" r="1.5" fill="#22d3ee" />
+                <path
+                  d="M5 17 C6.5 17 7.5 12 8.5 11.5 C9.5 12 10 17 11.5 17"
+                  stroke="rgba(251,146,60,.75)"
+                  strokeWidth="1"
+                  strokeLinecap="round"
+                />
+              </svg>
             </div>
             <div>
-              <h1 className="text-lg leading-none text-slate-100">
-                Raman Mode Explorer
+              <h1 className="text-xl leading-none text-white">
+                Raman Mode Overlap Explorer
               </h1>
               <div className="mt-1 font-mono text-[9px] uppercase tracking-[0.22em] text-cyan-300/65">
-                Multi-material spectral comparison · v2 RC
+                Multi-material · phase-specific · Raman comparison
               </div>
             </div>
+          </div>
+          <div className="ml-auto hidden items-center gap-5 font-mono text-[10px] text-slate-600 xl:flex">
+            <span>
+              <strong className="mr-1 text-orange-400">
+                {pairwiseMatches.length}
+              </strong>
+              mode matches
+            </span>
+            <span>
+              <strong className="mr-1 text-cyan-300">{matchedPairCount}</strong>
+              material pairs
+            </span>
+            <span>
+              <strong className="mr-1 text-emerald-300">
+                {selectedMaterials.length}
+              </strong>
+              selected phases
+            </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleExportCsv}
-              className="instrument-button"
+              className="instrument-button border-orange-300/20 text-orange-300 hover:border-orange-300/40 hover:bg-orange-300/[0.06] hover:text-orange-200"
             >
               <Download size={13} /> CSV
             </button>
             <button
               type="button"
               onClick={handleExportJson}
-              className="instrument-button"
+              className="instrument-button border-cyan-300/20 text-cyan-300"
             >
               <Download size={13} /> JSON
             </button>
             <button
               type="button"
               onClick={handleOfflineExport}
-              className="instrument-button"
+              className="instrument-button border-emerald-300/20 text-emerald-300 hover:border-emerald-300/40 hover:bg-emerald-300/[0.06] hover:text-emerald-200"
             >
               <FileCode2 size={13} /> Offline HTML
             </button>
@@ -762,639 +935,855 @@ export default function HomeV2() {
             >
               <RotateCcw size={13} /> Reset
             </button>
+            <div className="rounded-sm border border-cyan-300/20 bg-cyan-300/[0.05] px-2.5 py-1.5 font-mono text-[9px] text-cyan-300">
+              ±{session.toleranceCm1} cm⁻¹ tolerance
+            </div>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1680px] space-y-4 p-4 lg:p-6">
-        <Panel label="Comparison session · locally persisted">
-          <div className="grid gap-5 xl:grid-cols-[18rem_minmax(0,1fr)]">
-            <div className="space-y-3">
-              <label
-                htmlFor="comparison-preset"
-                className="grid gap-1 font-mono text-[9px] uppercase tracking-widest text-slate-500"
+      <div className="flex min-h-[calc(100vh-4.25rem)] w-full items-start">
+        <aside className="sticky top-0 hidden h-[calc(100vh-4.25rem)] w-60 shrink-0 flex-col border-r border-white/[0.08] bg-[#05090d] print:hidden xl:flex">
+          <div className="border-b border-white/[0.07] px-4 py-4">
+            <label
+              htmlFor="sidebar-comparison-preset"
+              className="grid gap-1 font-mono text-[9px] uppercase tracking-[0.2em] text-slate-600"
+            >
+              Comparison preset
+              <select
+                id="sidebar-comparison-preset"
+                value={session.presetId ?? "custom"}
+                onChange={(event) => handlePresetChange(event.target.value)}
+                className="mt-1 w-full rounded-sm border border-cyan-300/20 bg-[#060b0f] px-2 py-2 font-mono text-[10px] normal-case tracking-normal text-cyan-200 outline-none focus-visible:border-cyan-200 focus-visible:ring-2 focus-visible:ring-cyan-300/15"
               >
-                Comparison preset
-                <select
-                  id="comparison-preset"
-                  value={session.presetId ?? "custom"}
-                  onChange={(event) => handlePresetChange(event.target.value)}
-                  className="rounded-md border border-cyan-300/25 bg-slate-950 px-3 py-2.5 text-xs normal-case tracking-normal text-cyan-100 outline-none focus-visible:border-cyan-200 focus-visible:ring-2 focus-visible:ring-cyan-300/20"
-                >
-                  {comparisonPresetCatalog.map((preset) => (
-                    <option key={preset.id} value={preset.id}>
-                      {preset.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div className="flex flex-wrap items-center gap-2 font-mono text-[9px] uppercase tracking-wider">
-                <span className="rounded border border-white/10 px-2 py-1 text-slate-500">
-                  {selectionState.kind} selection
-                </span>
-                {presetModified && (
-                  <span className="rounded border border-fuchsia-300/25 bg-fuchsia-300/[0.06] px-2 py-1 text-fuchsia-200">
-                    preset modified
-                  </span>
-                )}
-                <span className="text-slate-600">
-                  {comparisonPairs.length} calculated material pairs
-                </span>
-              </div>
-              <p className="text-xs leading-5 text-slate-500" role="status">
-                {selectionState.kind === "empty" &&
-                  "No materials selected. Add material phases to begin."}
-                {selectionState.kind === "one" &&
-                  "One material selected. Add one more to enable comparison."}
-                {selectionState.kind === "two" &&
-                  "Two materials selected. Their pair is active automatically."}
-                {selectionState.kind === "many" &&
-                  `${selectionState.count} materials selected. Choose any active pair without changing the full set.`}
-                {isRectangularBiMg &&
-                  " Bi × Mg retains its cross-collection comparison contract."}
-              </p>
-            </div>
-
-            <div className="min-w-0 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="font-mono text-[9px] uppercase tracking-widest text-slate-500">
-                  Selected material phases · {selectedMaterials.length}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => updateSession(clearSelectedMaterials)}
-                  disabled={!selectedMaterials.length}
-                  className="rounded px-2 py-1 font-mono text-[9px] text-slate-500 hover:bg-white/5 hover:text-slate-300 disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-cyan-300"
-                >
-                  Clear complete selection
-                </button>
-              </div>
-              <div className="flex min-h-10 flex-wrap gap-2 rounded-md border border-white/[0.08] bg-black/10 p-2">
-                {selectedMaterials.map((material) => {
-                  const provenance = materialProvenanceById.get(material.id);
-                  return (
-                    <div
-                      key={material.id}
-                      className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.035] py-1 pl-2.5 pr-1 text-[10px]"
-                    >
-                      <span
-                        className="h-2 w-2 rounded-full"
-                        style={{ background: colorById.get(material.id) }}
-                        aria-hidden="true"
-                      />
-                      <span className="text-slate-300">{material.name}</span>
-                      <span className="font-mono text-slate-500">
-                        {material.formula}
-                      </span>
-                      <span
-                        className={
-                          provenance?.status === "source-backed"
-                            ? "font-mono text-[8px] uppercase text-emerald-300"
-                            : "font-mono text-[8px] uppercase text-amber-300"
-                        }
-                      >
-                        {provenance?.status === "source-backed"
-                          ? "sourced"
-                          : "source gap"}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={`Remove ${material.name}`}
-                        onClick={() =>
-                          updateSession((current) =>
-                            removeSelectedMaterial(current, material.id),
-                          )
-                        }
-                        className="grid h-5 w-5 place-items-center rounded-full text-slate-500 hover:bg-rose-300/10 hover:text-rose-200 focus-visible:outline-2 focus-visible:outline-cyan-300"
-                      >
-                        <X size={11} />
-                      </button>
-                    </div>
-                  );
-                })}
-                {!selectedMaterials.length && (
-                  <span className="self-center px-2 text-xs text-slate-600">
-                    The selection is empty; results remain empty.
-                  </span>
-                )}
-              </div>
+                {comparisonPresetCatalog.map((preset) => (
+                  <option key={preset.id} value={preset.id}>
+                    {preset.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="mt-1 text-[10px] text-slate-600">
+              {selectedMaterials.length} material phases · {matchedPairCount}{" "}
+              matched pairs
             </div>
           </div>
 
-          <div className="mt-5 grid gap-4 border-t border-white/[0.07] pt-5 xl:grid-cols-[minmax(20rem,1.25fr)_minmax(26rem,1fr)]">
-            <div>
-              <label
-                htmlFor="material-search"
-                className="grid gap-1 font-mono text-[9px] uppercase tracking-widest text-slate-500"
-              >
-                Add material · search name, formula, alias, element, class,
-                phase, or polymorph
-                <span className="relative">
-                  <Search
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-600"
-                    size={14}
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="material-search"
-                    value={materialQuery}
-                    onChange={(event) => setMaterialQuery(event.target.value)}
-                    placeholder="Example: alpha quartz, semiconductor, SiO2…"
-                    className="w-full rounded-md border border-white/10 bg-slate-950 py-2.5 pl-9 pr-3 text-xs normal-case tracking-normal text-slate-200 outline-none placeholder:text-slate-700 focus-visible:border-cyan-300"
-                  />
-                </span>
-              </label>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                {materialQuery && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateSession((current) =>
-                        replaceSelectedMaterials(
-                          current,
-                          searchResults.map(({ id }) => id),
-                        ),
-                      )
-                    }
-                    disabled={!searchResults.length}
-                    className="rounded border border-fuchsia-300/20 bg-fuchsia-300/[0.05] px-2.5 py-1.5 font-mono text-[9px] uppercase tracking-wider text-fuchsia-200 disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-cyan-300"
-                  >
-                    Replace selection with {searchResults.length} results
-                  </button>
-                )}
-                <span className="font-mono text-[9px] text-slate-600">
-                  {searchResults.length} catalog matches
-                </span>
-              </div>
-            </div>
-            <div
-              className="max-h-36 overflow-auto rounded-md border border-white/[0.08] bg-black/10 p-1"
-              aria-label="Material search results"
-            >
-              {searchResults.slice(0, 40).map((material) => {
-                const selected = selectedIdSet.has(material.id);
-                return (
+          <div className="flex-1 overflow-y-auto px-3 py-4">
+            <div className="space-y-5">
+              {sidebarGroups.map((group) => (
+                <div key={group.label}>
                   <div
-                    key={material.id}
-                    className="flex items-center justify-between gap-3 rounded px-2 py-1.5 hover:bg-white/[0.025]"
+                    className="mb-2 flex items-center gap-2 px-1 font-mono text-[9px] uppercase tracking-[0.2em]"
+                    style={{ color: group.accent }}
                   >
-                    <span className="min-w-0 truncate text-[11px] text-slate-300">
-                      {material.name}{" "}
-                      <span className="font-mono text-slate-500">
-                        {material.formula}
-                      </span>
-                    </span>
-                    <div className="flex shrink-0 gap-1">
-                      <button
-                        type="button"
-                        disabled={selected}
-                        onClick={() =>
-                          updateSession((current) =>
-                            addSelectedMaterial(current, material.id),
-                          )
-                        }
-                        className="rounded px-2 py-1 font-mono text-[9px] text-cyan-200 hover:bg-cyan-300/10 disabled:text-slate-700 focus-visible:outline-2 focus-visible:outline-cyan-300"
-                      >
-                        <Plus size={10} className="mr-1 inline" />
-                        {selected ? "Added" : "Add"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateSession((current) =>
-                            replaceSelectedMaterials(current, [material.id]),
-                          )
-                        }
-                        className="rounded px-2 py-1 font-mono text-[9px] text-slate-500 hover:bg-white/5 hover:text-slate-300 focus-visible:outline-2 focus-visible:outline-cyan-300"
-                      >
-                        Only
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-              {!searchResults.length && (
-                <div className="px-3 py-8 text-center text-xs text-slate-600">
-                  Zero materials match this search. Nothing is substituted.
-                </div>
-              )}
-            </div>
-          </div>
-        </Panel>
-
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Readout
-            value={selectedMaterials.length}
-            label="Selected phases"
-            accent="#67e8f9"
-          />
-          <Readout
-            value={pairwiseMatches.length}
-            label="Pairwise matches in range"
-            accent="#fb923c"
-          />
-          <Readout
-            value={sharedBands.length}
-            label={`Shared bands ≥${session.minimumParticipants}`}
-            accent="#e879f9"
-          />
-          <Readout
-            value={sourceIds.length}
-            label="Referenced sources"
-            accent="#4ade80"
-          />
-        </div>
-
-        <Panel label="Analysis controls">
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[11rem_11rem_11rem_minmax(18rem,1fr)_minmax(18rem,1fr)]">
-            <label className="control-label">
-              Tolerance (cm⁻¹)
-              <input
-                type="number"
-                title="Inclusive maximum Raman-shift difference for a pairwise match"
-                min={0}
-                step="0.5"
-                value={session.toleranceCm1}
-                onChange={(event) => {
-                  const value = Number(event.target.value);
-                  if (Number.isFinite(value) && value >= 0)
-                    updateSession((current) => ({
-                      ...current,
-                      toleranceCm1: value,
-                    }));
-                }}
-                className="control-input"
-              />
-            </label>
-            <label className="control-label">
-              Frequency min
-              <input
-                type="number"
-                title="Lower Raman-shift limit applied before comparison"
-                min={0}
-                value={session.frequencyRangeCm1[0]}
-                onChange={(event) => {
-                  const value = Number(event.target.value);
-                  if (
-                    Number.isFinite(value) &&
-                    value >= 0 &&
-                    value <= session.frequencyRangeCm1[1]
-                  )
-                    updateSession((current) => ({
-                      ...current,
-                      frequencyRangeCm1: [value, current.frequencyRangeCm1[1]],
-                    }));
-                }}
-                className="control-input"
-              />
-            </label>
-            <label className="control-label">
-              Frequency max
-              <input
-                type="number"
-                title="Upper Raman-shift limit applied before comparison"
-                min={session.frequencyRangeCm1[0]}
-                value={session.frequencyRangeCm1[1]}
-                onChange={(event) => {
-                  const value = Number(event.target.value);
-                  if (
-                    Number.isFinite(value) &&
-                    value >= session.frequencyRangeCm1[0]
-                  )
-                    updateSession((current) => ({
-                      ...current,
-                      frequencyRangeCm1: [current.frequencyRangeCm1[0], value],
-                    }));
-                }}
-                className="control-input"
-              />
-            </label>
-            <label className="control-label">
-              Shared-band threshold
-              <select
-                value={session.minimumParticipants}
-                disabled={selectedMaterials.length < 2}
-                title="Minimum number of unique selected materials required in a shared band"
-                onChange={(event) =>
-                  updateSession((current) => ({
-                    ...current,
-                    minimumParticipants: Number(event.target.value),
-                  }))
-                }
-                className="control-input"
-              >
-                {selectedMaterials.length < 2 ? (
-                  <option value={2}>Unavailable · select at least 2</option>
-                ) : (
-                  Array.from(
-                    { length: selectedMaterials.length - 1 },
-                    (_, index) => index + 2,
-                  ).map((value) => (
-                    <option key={value} value={value}>
-                      {value} of {selectedMaterials.length}
-                    </option>
-                  ))
-                )}
-              </select>
-            </label>
-            <div className="grid gap-1">
-              <span className="font-mono text-[9px] uppercase tracking-widest text-slate-500">
-                Active pair
-              </span>
-              <select
-                value={
-                  effectiveActivePair
-                    ? `${effectiveActivePair[0]}\u0000${effectiveActivePair[1]}`
-                    : ""
-                }
-                disabled={!comparisonPairs.length}
-                title="Pair shown in the scatter view and highlighted in the matrix"
-                onChange={(event) => {
-                  const [left, right] = event.target.value.split("\u0000");
-                  if (left && right)
-                    updateSession((current) =>
-                      setActiveMaterialPair(current, [left, right]),
-                    );
-                }}
-                className="control-input"
-              >
-                <option value="">No valid pair</option>
-                {comparisonPairs.map((pair) => {
-                  const left = materialById.get(pair[0]);
-                  const right = materialById.get(pair[1]);
-                  return (
-                    <option
-                      key={unorderedPairKey(pair)}
-                      value={`${pair[0]}\u0000${pair[1]}`}
-                    >
-                      {left ? `${left.name} (${left.formula})` : pair[0]} ↔{" "}
-                      {right ? `${right.name} (${right.formula})` : pair[1]}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-          </div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 font-mono text-[9px] text-slate-600">
-            <span>
-              {session.frequencyRangeCm1[0]}–{session.frequencyRangeCm1[1]} cm⁻¹
-              · {(session.frequencyRangeCm1[0] * 0.0299792458).toFixed(2)}–
-              {(session.frequencyRangeCm1[1] * 0.0299792458).toFixed(2)} THz
-            </span>
-            <button
-              type="button"
-              title="Reset the limits to include every selected Raman mode"
-              onClick={() =>
-                updateSession((current) => ({
-                  ...current,
-                  frequencyRangeCm1: current.selectedMaterialIds.length
-                    ? dataRangeForMaterialIds(current.selectedMaterialIds)
-                    : completeCatalogRange,
-                }))
-              }
-              className="rounded px-2 py-1 text-cyan-300/70 hover:bg-cyan-300/[0.06] focus-visible:outline-2 focus-visible:outline-cyan-300"
-            >
-              Use selected-data range
-            </button>
-          </div>
-        </Panel>
-
-        <div
-          className="overflow-x-auto border-b border-white/10 print:hidden"
-          role="tablist"
-          aria-label="Explorer views"
-        >
-          <div className="flex min-w-max">
-            {tabs.map((tab, tabIndex) => (
-              <button
-                key={tab.id}
-                id={`tab-${tab.id}`}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab.id}
-                aria-controls={`panel-${tab.id}`}
-                tabIndex={activeTab === tab.id ? 0 : -1}
-                onClick={() => setActiveTab(tab.id)}
-                onKeyDown={(event) => handleTabKeyDown(event, tabIndex)}
-                className={`-mb-px border-b-2 px-4 py-2.5 font-mono text-[10px] uppercase tracking-wider focus-visible:outline-2 focus-visible:outline-cyan-300 ${activeTab === tab.id ? "border-cyan-300 bg-cyan-300/[0.04] text-cyan-200" : "border-transparent text-slate-500 hover:text-slate-300"}`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div
-          id={`panel-${activeTab}`}
-          role="tabpanel"
-          aria-labelledby={`tab-${activeTab}`}
-          tabIndex={0}
-        >
-          {activeTab === "spectral" && (
-            <Panel label="Spectral · generalized frequency ruler">
-              <SpectralView
-                materials={selectedMaterials}
-                materialById={materialById}
-                colorById={colorById}
-                frequencyRangeCm1={session.frequencyRangeCm1}
-                modes={selectedModes}
-                matches={pairwiseMatches}
-                sharedBands={sharedBands}
-              />
-            </Panel>
-          )}
-          {activeTab === "matrix" && (
-            <Panel
-              label={
-                isRectangularBiMg
-                  ? "Matrix · rectangular Bi × Mg"
-                  : "Matrix · symmetric material comparison"
-              }
-            >
-              <p className="mb-4 text-xs leading-5 text-slate-500">
-                Cells report pairwise match counts at ±{session.toleranceCm1}{" "}
-                cm⁻¹. Selecting a cell changes only the active pair; the full
-                material selection is preserved.
-              </p>
-              <OverlapMatrix
-                rowMaterialIds={
-                  isRectangularBiMg
-                    ? selectedBismuthIds
-                    : session.selectedMaterialIds
-                }
-                columnMaterialIds={
-                  isRectangularBiMg
-                    ? selectedMagnesiumIds
-                    : session.selectedMaterialIds
-                }
-                symmetric={!isRectangularBiMg}
-                matches={pairwiseMatches}
-                materialById={materialById}
-                colorById={colorById}
-                activePair={effectiveActivePair}
-                onActivePair={(pair) =>
-                  updateSession((current) =>
-                    setActiveMaterialPair(current, pair),
-                  )
-                }
-              />
-            </Panel>
-          )}
-          {activeTab === "scatter" && (
-            <Panel label="Scatter · active-pair frequency correlation">
-              <p className="mb-4 text-xs leading-5 text-slate-500">
-                Only the active pair is plotted. Changing it from this selector
-                or the matrix never removes other selected materials.
-              </p>
-              <ScatterView
-                activePair={effectiveActivePair}
-                matches={pairwiseMatches}
-                materialById={materialById}
-                colorById={colorById}
-                frequencyRangeCm1={session.frequencyRangeCm1}
-              />
-            </Panel>
-          )}
-          {activeTab === "table" && (
-            <Panel label="Table · pairwise and shared-band evidence">
-              <ModeTable
-                mode={
-                  workspace.tableMode === "pairwise" ? "pairwise" : "shared"
-                }
-                onModeChange={(mode) =>
-                  setWorkspace((current) => ({
-                    ...current,
-                    tableMode:
-                      mode === "pairwise" ? "pairwise" : "shared-bands",
-                  }))
-                }
-                matches={pairwiseMatches}
-                sharedBands={sharedBands}
-                materialById={materialById}
-                propertyLabelByRecordId={propertyLabelByRecordId}
-              />
-            </Panel>
-          )}
-          {activeTab === "properties" && (
-            <Panel label="Electrodynamic · structured discovery and descriptive context">
-              {activePairContext && effectiveActivePair && (
-                <div className="mb-5 grid gap-3 rounded-md border border-cyan-300/20 bg-cyan-300/[0.035] p-4 md:grid-cols-2">
-                  <div>
-                    <div className="font-mono text-[9px] uppercase tracking-wider text-cyan-200">
-                      Active-pair electrodynamic contrast
-                    </div>
-                    <p className="mt-2 text-xs leading-5 text-slate-400">
-                      {activePairContext.contrast}
-                    </p>
-                  </div>
-                  <div>
-                    <div className="font-mono text-[9px] uppercase tracking-wider text-fuchsia-200">
-                      Coupling opportunity · legacy descriptive context
-                    </div>
-                    <p className="mt-2 text-xs leading-5 text-slate-400">
-                      {activePairContext.opportunity}
-                    </p>
-                  </div>
-                </div>
-              )}
-              <PropertyDiscoveryPanel
-                materials={materialCatalog}
-                selectedMaterialIds={session.selectedMaterialIds}
-                filters={session.propertyFilters}
-                logic={session.propertyFilterLogic}
-                onFiltersChange={(filters: PropertyFilter[]) =>
-                  updateSession((current) => ({
-                    ...current,
-                    propertyFilters: filters,
-                  }))
-                }
-                onLogicChange={(logic) =>
-                  updateSession((current) => ({
-                    ...current,
-                    propertyFilterLogic: logic,
-                  }))
-                }
-                onAddMaterial={(materialId) =>
-                  updateSession((current) =>
-                    addSelectedMaterial(current, materialId),
-                  )
-                }
-                onSelectAllMatching={(materialIds) =>
-                  updateSession((current) =>
-                    addSelectedMaterials(current, materialIds),
-                  )
-                }
-              />
-            </Panel>
-          )}
-        </div>
-
-        <Panel label="Corpus provenance · curation state">
-          <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
-            <div>
-              <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-emerald-300">
-                <Database size={13} /> Corpus {CATALOG_CORPUS_VERSION}
-              </div>
-              <p className="mt-2 text-xs leading-5 text-slate-500">
-                {materialCatalog.length} canonical material phases ·{" "}
-                {ramanSpectrumCatalog.length} spectra ·{" "}
-                {ramanModeCatalog.length} modes · {evidenceSourceCatalog.length}{" "}
-                source records. Legacy gaps are marked rather than inferred.
-              </p>
-              {currentPresetCuration.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {(
-                    [
-                      "resolved",
-                      "ambiguous",
-                      "unresolved",
-                      "excluded-with-reason",
-                    ] as const
-                  ).map((state) => (
                     <span
-                      key={state}
-                      className="rounded border border-white/10 px-2 py-1 font-mono text-[9px] text-slate-400"
-                    >
-                      {state}:{" "}
-                      {
-                        currentPresetCuration.filter(
-                          (record) => record.state === state,
-                        ).length
-                      }
-                    </span>
-                  ))}
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: group.accent }}
+                    />
+                    {group.label}
+                  </div>
+                  <div className="space-y-px">
+                    {group.materialIds.map((materialId) => {
+                      const material = materialById.get(materialId);
+                      if (!material) return null;
+                      const matchCount = pairwiseMatches.filter(
+                        (match) =>
+                          match.materialAId === materialId ||
+                          match.materialBId === materialId,
+                      ).length;
+                      const strongestPair = pairSummaries.find(({ pair }) =>
+                        pair.includes(materialId),
+                      );
+                      const active = Boolean(
+                        effectiveActivePair?.includes(materialId),
+                      );
+                      return (
+                        <button
+                          key={materialId}
+                          type="button"
+                          disabled={!strongestPair}
+                          title={
+                            strongestPair
+                              ? `Show the strongest active pair involving ${material.name}`
+                              : `${material.name} has no matches in the current range`
+                          }
+                          onClick={() =>
+                            strongestPair &&
+                            updateSession((current) =>
+                              setActiveMaterialPair(
+                                current,
+                                strongestPair.pair,
+                              ),
+                            )
+                          }
+                          className={`flex w-full items-center gap-2 rounded-sm border-l-2 px-2 py-1.5 text-left transition ${active ? "bg-white/[0.045]" : "border-transparent hover:bg-white/[0.025]"}`}
+                          style={{
+                            borderLeftColor: active
+                              ? (colorById.get(materialId) ?? group.accent)
+                              : "transparent",
+                          }}
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-mono text-[10px] text-slate-400">
+                              {material.name}
+                            </span>
+                            <span className="block truncate font-mono text-[8px] text-slate-700">
+                              {material.formula}
+                            </span>
+                          </span>
+                          <span className="shrink-0 font-mono text-[9px] text-slate-600">
+                            {matchCount}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              )}
-            </div>
-            <div className="space-y-2">
-              {curationIssueCatalog.map((issue) => (
-                <details
-                  key={issue.id}
-                  className="rounded-md border border-amber-300/15 bg-amber-300/[0.025] px-3 py-2"
-                >
-                  <summary className="flex cursor-pointer list-none items-center gap-2 text-xs text-amber-200 focus-visible:outline-2 focus-visible:outline-cyan-300">
-                    <AlertTriangle size={12} /> {issue.summary}
-                  </summary>
-                  <p className="mt-2 pl-5 text-[11px] leading-5 text-slate-500">
-                    {issue.detail}
-                  </p>
-                </details>
               ))}
             </div>
           </div>
-        </Panel>
 
-        <footer className="flex flex-wrap items-center justify-between gap-2 py-2 font-mono text-[9px] text-slate-700 print:text-slate-500">
-          <span>
-            Raman Mode Explorer · schema {CATALOG_SCHEMA_VERSION} · scientific
-            units: cm⁻¹ and THz
-          </span>
-          <span>
-            <SlidersHorizontal size={10} className="mr-1 inline" />
-            Session settings remain on this device.
-          </span>
-        </footer>
-      </main>
+          <div className="border-t border-white/[0.08] px-3 py-4">
+            <div className="mb-2 px-1 font-mono text-[9px] uppercase tracking-[0.2em] text-slate-600">
+              Top pairs
+            </div>
+            <div className="space-y-1.5">
+              {pairSummaries.slice(0, 4).map((summary) => {
+                const left = materialById.get(summary.pair[0]);
+                const right = materialById.get(summary.pair[1]);
+                return (
+                  <button
+                    key={unorderedPairKey(summary.pair)}
+                    type="button"
+                    onClick={() =>
+                      updateSession((current) =>
+                        setActiveMaterialPair(current, summary.pair),
+                      )
+                    }
+                    className="w-full rounded-sm border border-transparent px-2 py-1.5 text-left hover:border-white/[0.07] hover:bg-white/[0.025] focus-visible:outline-2 focus-visible:outline-cyan-300"
+                  >
+                    <span className="flex items-center gap-1 font-mono text-[9px]">
+                      <span className="min-w-0 flex-1 truncate text-orange-300/80">
+                        {left?.name ?? summary.pair[0]}
+                      </span>
+                      <span className="text-slate-700">↔</span>
+                      <span className="min-w-0 flex-1 truncate text-emerald-300/80">
+                        {right?.name ?? summary.pair[1]}
+                      </span>
+                      <span className="shrink-0 text-orange-400">
+                        ×{summary.count}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+              {!pairSummaries.length && (
+                <p className="px-2 text-[10px] leading-4 text-slate-700">
+                  No matched pairs in the current range.
+                </p>
+              )}
+            </div>
+          </div>
+        </aside>
+
+        <main className="min-w-0 flex-1 space-y-4 p-4 lg:p-5">
+          {summaryReadouts}
+          <details className="group rounded-sm border border-white/[0.07] bg-[#070c10] print:hidden">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-4 py-2.5 font-mono text-[9px] uppercase tracking-[0.18em] text-cyan-300/75 focus-visible:outline-2 focus-visible:outline-cyan-300">
+              <span>
+                Materials & comparison session · {selectedMaterials.length}{" "}
+                phases
+              </span>
+              <span className="text-slate-600 group-open:hidden">
+                Expand catalog controls
+              </span>
+              <span className="hidden text-slate-600 group-open:inline">
+                Collapse catalog controls
+              </span>
+            </summary>
+            <div className="border-t border-white/[0.06] p-3">
+              <Panel label="Comparison session · locally persisted">
+                <div className="grid gap-5 xl:grid-cols-[18rem_minmax(0,1fr)]">
+                  <div className="space-y-3">
+                    <label
+                      htmlFor="comparison-preset"
+                      className="grid gap-1 font-mono text-[9px] uppercase tracking-widest text-slate-500"
+                    >
+                      Comparison preset
+                      <select
+                        id="comparison-preset"
+                        value={session.presetId ?? "custom"}
+                        onChange={(event) =>
+                          handlePresetChange(event.target.value)
+                        }
+                        className="rounded-md border border-cyan-300/25 bg-slate-950 px-3 py-2.5 text-xs normal-case tracking-normal text-cyan-100 outline-none focus-visible:border-cyan-200 focus-visible:ring-2 focus-visible:ring-cyan-300/20"
+                      >
+                        {comparisonPresetCatalog.map((preset) => (
+                          <option key={preset.id} value={preset.id}>
+                            {preset.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2 font-mono text-[9px] uppercase tracking-wider">
+                      <span className="rounded border border-white/10 px-2 py-1 text-slate-500">
+                        {selectionState.kind} selection
+                      </span>
+                      {presetModified && (
+                        <span className="rounded border border-amber-300/25 bg-amber-300/[0.06] px-2 py-1 text-amber-200">
+                          preset modified
+                        </span>
+                      )}
+                      <span className="text-slate-600">
+                        {comparisonPairs.length} calculated material pairs
+                      </span>
+                    </div>
+                    <p
+                      className="text-xs leading-5 text-slate-500"
+                      role="status"
+                    >
+                      {selectionState.kind === "empty" &&
+                        "No materials selected. Add material phases to begin."}
+                      {selectionState.kind === "one" &&
+                        "One material selected. Add one more to enable comparison."}
+                      {selectionState.kind === "two" &&
+                        "Two materials selected. Their pair is active automatically."}
+                      {selectionState.kind === "many" &&
+                        `${selectionState.count} materials selected. Choose any active pair without changing the full set.`}
+                      {isRectangularBiMg &&
+                        " Bi × Mg retains its cross-collection comparison contract."}
+                    </p>
+                  </div>
+
+                  <div className="min-w-0 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="font-mono text-[9px] uppercase tracking-widest text-slate-500">
+                        Selected material phases · {selectedMaterials.length}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => updateSession(clearSelectedMaterials)}
+                        disabled={!selectedMaterials.length}
+                        className="rounded px-2 py-1 font-mono text-[9px] text-slate-500 hover:bg-white/5 hover:text-slate-300 disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-cyan-300"
+                      >
+                        Clear complete selection
+                      </button>
+                    </div>
+                    <div className="flex min-h-10 flex-wrap gap-2 rounded-md border border-white/[0.08] bg-black/10 p-2">
+                      {selectedMaterials.map((material) => {
+                        const provenance = materialProvenanceById.get(
+                          material.id,
+                        );
+                        return (
+                          <div
+                            key={material.id}
+                            className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.035] py-1 pl-2.5 pr-1 text-[10px]"
+                          >
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{ background: colorById.get(material.id) }}
+                              aria-hidden="true"
+                            />
+                            <span className="text-slate-300">
+                              {material.name}
+                            </span>
+                            <span className="font-mono text-slate-500">
+                              {material.formula}
+                            </span>
+                            <span
+                              className={
+                                provenance?.status === "source-backed"
+                                  ? "font-mono text-[8px] uppercase text-emerald-300"
+                                  : "font-mono text-[8px] uppercase text-amber-300"
+                              }
+                            >
+                              {provenance?.status === "source-backed"
+                                ? "sourced"
+                                : "source gap"}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label={`Remove ${material.name}`}
+                              onClick={() =>
+                                updateSession((current) =>
+                                  removeSelectedMaterial(current, material.id),
+                                )
+                              }
+                              className="grid h-5 w-5 place-items-center rounded-full text-slate-500 hover:bg-rose-300/10 hover:text-rose-200 focus-visible:outline-2 focus-visible:outline-cyan-300"
+                            >
+                              <X size={11} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                      {!selectedMaterials.length && (
+                        <span className="self-center px-2 text-xs text-slate-600">
+                          The selection is empty; results remain empty.
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-5 grid gap-4 border-t border-white/[0.07] pt-5 xl:grid-cols-[minmax(20rem,1.25fr)_minmax(26rem,1fr)]">
+                  <div>
+                    <label
+                      htmlFor="material-search"
+                      className="grid gap-1 font-mono text-[9px] uppercase tracking-widest text-slate-500"
+                    >
+                      Add material · search name, formula, alias, element,
+                      class, phase, or polymorph
+                      <span className="relative">
+                        <Search
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-600"
+                          size={14}
+                          aria-hidden="true"
+                        />
+                        <input
+                          id="material-search"
+                          value={materialQuery}
+                          onChange={(event) =>
+                            setMaterialQuery(event.target.value)
+                          }
+                          placeholder="Example: alpha quartz, semiconductor, SiO2…"
+                          className="w-full rounded-md border border-white/10 bg-slate-950 py-2.5 pl-9 pr-3 text-xs normal-case tracking-normal text-slate-200 outline-none placeholder:text-slate-700 focus-visible:border-cyan-300"
+                        />
+                      </span>
+                    </label>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {materialQuery && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateSession((current) =>
+                              replaceSelectedMaterials(
+                                current,
+                                searchResults.map(({ id }) => id),
+                              ),
+                            )
+                          }
+                          disabled={!searchResults.length}
+                          className="rounded border border-cyan-300/20 bg-cyan-300/[0.05] px-2.5 py-1.5 font-mono text-[9px] uppercase tracking-wider text-cyan-200 disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-cyan-300"
+                        >
+                          Replace selection with {searchResults.length} results
+                        </button>
+                      )}
+                      <span className="font-mono text-[9px] text-slate-600">
+                        {searchResults.length} catalog matches
+                      </span>
+                    </div>
+                  </div>
+                  <div
+                    className="max-h-36 overflow-auto rounded-md border border-white/[0.08] bg-black/10 p-1"
+                    aria-label="Material search results"
+                  >
+                    {searchResults.slice(0, 40).map((material) => {
+                      const selected = selectedIdSet.has(material.id);
+                      return (
+                        <div
+                          key={material.id}
+                          className="flex items-center justify-between gap-3 rounded px-2 py-1.5 hover:bg-white/[0.025]"
+                        >
+                          <span className="min-w-0 truncate text-[11px] text-slate-300">
+                            {material.name}{" "}
+                            <span className="font-mono text-slate-500">
+                              {material.formula}
+                            </span>
+                          </span>
+                          <div className="flex shrink-0 gap-1">
+                            <button
+                              type="button"
+                              disabled={selected}
+                              onClick={() =>
+                                updateSession((current) =>
+                                  addSelectedMaterial(current, material.id),
+                                )
+                              }
+                              className="rounded px-2 py-1 font-mono text-[9px] text-cyan-200 hover:bg-cyan-300/10 disabled:text-slate-700 focus-visible:outline-2 focus-visible:outline-cyan-300"
+                            >
+                              <Plus size={10} className="mr-1 inline" />
+                              {selected ? "Added" : "Add"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSession((current) =>
+                                  replaceSelectedMaterials(current, [
+                                    material.id,
+                                  ]),
+                                )
+                              }
+                              className="rounded px-2 py-1 font-mono text-[9px] text-slate-500 hover:bg-white/5 hover:text-slate-300 focus-visible:outline-2 focus-visible:outline-cyan-300"
+                            >
+                              Only
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {!searchResults.length && (
+                      <div className="px-3 py-8 text-center text-xs text-slate-600">
+                        Zero materials match this search. Nothing is
+                        substituted.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </Panel>
+            </div>
+          </details>
+
+          <Panel label="Analysis controls">
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="shrink-0 font-mono text-[9px] uppercase tracking-[0.2em] text-slate-600">
+                Frequency range
+              </span>
+              <div className="min-w-64 flex-1 px-1">
+                <Slider
+                  min={0}
+                  max={controlRangeMaximum}
+                  step={1}
+                  value={[
+                    session.frequencyRangeCm1[0],
+                    session.frequencyRangeCm1[1],
+                  ]}
+                  onValueChange={(values) =>
+                    updateSession((current) => ({
+                      ...current,
+                      frequencyRangeCm1: [values[0], values[1]],
+                    }))
+                  }
+                  className="[&_[data-slot=slider-track]]:bg-white/[0.08] [&_[data-slot=slider-range]]:bg-cyan-400 [&_[data-slot=slider-thumb]]:border-cyan-300 [&_[data-slot=slider-thumb]]:bg-[#081016]"
+                />
+              </div>
+              <span className="shrink-0 font-mono text-[10px] text-cyan-300">
+                {session.frequencyRangeCm1[0]}–{session.frequencyRangeCm1[1]}{" "}
+                cm⁻¹
+                <span className="ml-2 text-slate-600">
+                  ({(session.frequencyRangeCm1[0] * 0.0299792458).toFixed(1)}–
+                  {(session.frequencyRangeCm1[1] * 0.0299792458).toFixed(1)}{" "}
+                  THz)
+                </span>
+              </span>
+            </div>
+            <details className="group mt-3 border-t border-white/[0.06] pt-2">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-mono text-[9px] uppercase tracking-[0.16em] text-slate-600 focus-visible:outline-2 focus-visible:outline-cyan-300">
+                <span>
+                  Precise controls · ±{session.toleranceCm1} cm⁻¹ · shared ≥
+                  {session.minimumParticipants}
+                </span>
+                <span className="text-cyan-300/65 group-open:hidden">
+                  Expand
+                </span>
+                <span className="hidden text-cyan-300/65 group-open:inline">
+                  Collapse
+                </span>
+              </summary>
+              <div className="mt-3 grid gap-4 md:grid-cols-2 xl:grid-cols-[8rem_8rem_8rem_minmax(13rem,.9fr)_minmax(14rem,1.1fr)]">
+                <label className="control-label">
+                  Tolerance (cm⁻¹)
+                  <input
+                    type="number"
+                    title="Inclusive maximum Raman-shift difference for a pairwise match"
+                    min={0}
+                    step="0.5"
+                    value={session.toleranceCm1}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      if (Number.isFinite(value) && value >= 0)
+                        updateSession((current) => ({
+                          ...current,
+                          toleranceCm1: value,
+                        }));
+                    }}
+                    className="control-input"
+                  />
+                </label>
+                <label className="control-label">
+                  Frequency min
+                  <input
+                    type="number"
+                    title="Lower Raman-shift limit applied before comparison"
+                    min={0}
+                    value={session.frequencyRangeCm1[0]}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      if (
+                        Number.isFinite(value) &&
+                        value >= 0 &&
+                        value <= session.frequencyRangeCm1[1]
+                      )
+                        updateSession((current) => ({
+                          ...current,
+                          frequencyRangeCm1: [
+                            value,
+                            current.frequencyRangeCm1[1],
+                          ],
+                        }));
+                    }}
+                    className="control-input"
+                  />
+                </label>
+                <label className="control-label">
+                  Frequency max
+                  <input
+                    type="number"
+                    title="Upper Raman-shift limit applied before comparison"
+                    min={session.frequencyRangeCm1[0]}
+                    value={session.frequencyRangeCm1[1]}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      if (
+                        Number.isFinite(value) &&
+                        value >= session.frequencyRangeCm1[0]
+                      )
+                        updateSession((current) => ({
+                          ...current,
+                          frequencyRangeCm1: [
+                            current.frequencyRangeCm1[0],
+                            value,
+                          ],
+                        }));
+                    }}
+                    className="control-input"
+                  />
+                </label>
+                <label className="control-label">
+                  Shared-band threshold
+                  <select
+                    value={session.minimumParticipants}
+                    disabled={selectedMaterials.length < 2}
+                    title="Minimum number of unique selected materials required in a shared band"
+                    onChange={(event) =>
+                      updateSession((current) => ({
+                        ...current,
+                        minimumParticipants: Number(event.target.value),
+                      }))
+                    }
+                    className="control-input"
+                  >
+                    {selectedMaterials.length < 2 ? (
+                      <option value={2}>Unavailable · select at least 2</option>
+                    ) : (
+                      Array.from(
+                        { length: selectedMaterials.length - 1 },
+                        (_, index) => index + 2,
+                      ).map((value) => (
+                        <option key={value} value={value}>
+                          {value} of {selectedMaterials.length}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </label>
+                <div className="grid gap-1">
+                  <span className="font-mono text-[9px] uppercase tracking-widest text-slate-500">
+                    Active pair
+                  </span>
+                  <select
+                    value={
+                      effectiveActivePair
+                        ? `${effectiveActivePair[0]}\u0000${effectiveActivePair[1]}`
+                        : ""
+                    }
+                    disabled={!comparisonPairs.length}
+                    title="Pair shown in the scatter view and highlighted in the matrix"
+                    onChange={(event) => {
+                      const [left, right] = event.target.value.split("\u0000");
+                      if (left && right)
+                        updateSession((current) =>
+                          setActiveMaterialPair(current, [left, right]),
+                        );
+                    }}
+                    className="control-input"
+                  >
+                    <option value="">No valid pair</option>
+                    {comparisonPairs.map((pair) => {
+                      const left = materialById.get(pair[0]);
+                      const right = materialById.get(pair[1]);
+                      return (
+                        <option
+                          key={unorderedPairKey(pair)}
+                          value={`${pair[0]}\u0000${pair[1]}`}
+                        >
+                          {left ? `${left.name} (${left.formula})` : pair[0]} ↔{" "}
+                          {right ? `${right.name} (${right.formula})` : pair[1]}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 font-mono text-[9px] text-slate-600">
+                <span>
+                  {session.frequencyRangeCm1[0]}–{session.frequencyRangeCm1[1]}{" "}
+                  cm⁻¹ ·{" "}
+                  {(session.frequencyRangeCm1[0] * 0.0299792458).toFixed(2)}–
+                  {(session.frequencyRangeCm1[1] * 0.0299792458).toFixed(2)} THz
+                </span>
+                <button
+                  type="button"
+                  title="Reset the limits to include every selected Raman mode"
+                  onClick={() =>
+                    updateSession((current) => ({
+                      ...current,
+                      frequencyRangeCm1: current.selectedMaterialIds.length
+                        ? dataRangeForMaterialIds(current.selectedMaterialIds)
+                        : completeCatalogRange,
+                    }))
+                  }
+                  className="rounded px-2 py-1 text-cyan-300/70 hover:bg-cyan-300/[0.06] focus-visible:outline-2 focus-visible:outline-cyan-300"
+                >
+                  Use selected-data range
+                </button>
+              </div>
+            </details>
+          </Panel>
+
+          <div
+            className="overflow-x-auto border-b border-white/10 print:hidden"
+            role="tablist"
+            aria-label="Explorer views"
+          >
+            <div className="flex min-w-max">
+              {tabs.map((tab, tabIndex) => (
+                <button
+                  key={tab.id}
+                  id={`tab-${tab.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === tab.id}
+                  aria-controls={`panel-${tab.id}`}
+                  tabIndex={activeTab === tab.id ? 0 : -1}
+                  onClick={() => setActiveTab(tab.id)}
+                  onKeyDown={(event) => handleTabKeyDown(event, tabIndex)}
+                  className={`-mb-px border-b-2 px-4 py-2.5 font-mono text-[10px] uppercase tracking-wider focus-visible:outline-2 focus-visible:outline-cyan-300 ${activeTab === tab.id ? "border-cyan-300 bg-cyan-300/[0.04] text-cyan-200" : "border-transparent text-slate-500 hover:text-slate-300"}`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div
+            id={`panel-${activeTab}`}
+            role="tabpanel"
+            aria-labelledby={`tab-${activeTab}`}
+            tabIndex={0}
+          >
+            {activeTab === "spectral" && (
+              <Panel label="Spectral · generalized frequency ruler">
+                <SpectralView
+                  materials={selectedMaterials}
+                  materialById={materialById}
+                  colorById={colorById}
+                  frequencyRangeCm1={session.frequencyRangeCm1}
+                  modes={selectedModes}
+                  matches={pairwiseMatches}
+                  sharedBands={sharedBands}
+                />
+              </Panel>
+            )}
+            {activeTab === "matrix" && (
+              <Panel
+                label={
+                  isRectangularBiMg
+                    ? "Matrix · rectangular Bi × Mg"
+                    : "Matrix · symmetric material comparison"
+                }
+              >
+                <p className="mb-4 text-xs leading-5 text-slate-500">
+                  Cells report pairwise match counts at ±{session.toleranceCm1}{" "}
+                  cm⁻¹. Selecting a cell changes only the active pair; the full
+                  material selection is preserved.
+                </p>
+                <OverlapMatrix
+                  rowMaterialIds={
+                    isRectangularBiMg
+                      ? selectedBismuthIds
+                      : session.selectedMaterialIds
+                  }
+                  columnMaterialIds={
+                    isRectangularBiMg
+                      ? selectedMagnesiumIds
+                      : session.selectedMaterialIds
+                  }
+                  symmetric={!isRectangularBiMg}
+                  matches={pairwiseMatches}
+                  materialById={materialById}
+                  colorById={colorById}
+                  activePair={effectiveActivePair}
+                  onActivePair={(pair) =>
+                    updateSession((current) =>
+                      setActiveMaterialPair(current, pair),
+                    )
+                  }
+                />
+              </Panel>
+            )}
+            {activeTab === "scatter" && (
+              <Panel label="Scatter · active-pair frequency correlation">
+                <p className="mb-4 text-xs leading-5 text-slate-500">
+                  Only the active pair is plotted. Changing it from this
+                  selector or the matrix never removes other selected materials.
+                </p>
+                <ScatterView
+                  activePair={effectiveActivePair}
+                  matches={pairwiseMatches}
+                  materialById={materialById}
+                  colorById={colorById}
+                  frequencyRangeCm1={session.frequencyRangeCm1}
+                  onActivePair={(pair) =>
+                    updateSession((current) =>
+                      setActiveMaterialPair(current, pair),
+                    )
+                  }
+                />
+              </Panel>
+            )}
+            {activeTab === "table" && (
+              <Panel label="Table · pairwise and shared-band evidence">
+                <ModeTable
+                  mode={
+                    workspace.tableMode === "pairwise" ? "pairwise" : "shared"
+                  }
+                  onModeChange={(mode) =>
+                    setWorkspace((current) => ({
+                      ...current,
+                      tableMode:
+                        mode === "pairwise" ? "pairwise" : "shared-bands",
+                    }))
+                  }
+                  matches={pairwiseMatches}
+                  sharedBands={sharedBands}
+                  materialById={materialById}
+                  propertyLabelByRecordId={propertyLabelByRecordId}
+                />
+              </Panel>
+            )}
+            {activeTab === "properties" && (
+              <Panel label="Electrodynamic · structured discovery and descriptive context">
+                {activePairContext && effectiveActivePair && (
+                  <div className="mb-5 grid gap-3 rounded-md border border-cyan-300/20 bg-cyan-300/[0.035] p-4 md:grid-cols-2">
+                    <div>
+                      <div className="font-mono text-[9px] uppercase tracking-wider text-cyan-200">
+                        Active-pair electrodynamic contrast
+                      </div>
+                      <p className="mt-2 text-xs leading-5 text-slate-400">
+                        {activePairContext.contrast}
+                      </p>
+                    </div>
+                    <div>
+                      <div className="font-mono text-[9px] uppercase tracking-wider text-amber-200">
+                        Coupling opportunity · legacy descriptive context
+                      </div>
+                      <p className="mt-2 text-xs leading-5 text-slate-400">
+                        {activePairContext.opportunity}
+                      </p>
+                    </div>
+                  </div>
+                )}
+                <PropertyDiscoveryPanel
+                  materials={materialCatalog}
+                  selectedMaterialIds={session.selectedMaterialIds}
+                  filters={session.propertyFilters}
+                  logic={session.propertyFilterLogic}
+                  onFiltersChange={(filters: PropertyFilter[]) =>
+                    updateSession((current) => ({
+                      ...current,
+                      propertyFilters: filters,
+                    }))
+                  }
+                  onLogicChange={(logic) =>
+                    updateSession((current) => ({
+                      ...current,
+                      propertyFilterLogic: logic,
+                    }))
+                  }
+                  onAddMaterial={(materialId) =>
+                    updateSession((current) =>
+                      addSelectedMaterial(current, materialId),
+                    )
+                  }
+                  onSelectAllMatching={(materialIds) =>
+                    updateSession((current) =>
+                      addSelectedMaterials(current, materialIds),
+                    )
+                  }
+                />
+              </Panel>
+            )}
+          </div>
+
+          <Panel label="Corpus provenance · curation state">
+            <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
+              <div>
+                <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-emerald-300">
+                  <Database size={13} /> Corpus {CATALOG_CORPUS_VERSION}
+                </div>
+                <p className="mt-2 text-xs leading-5 text-slate-500">
+                  {materialCatalog.length} canonical material phases ·{" "}
+                  {ramanSpectrumCatalog.length} spectra ·{" "}
+                  {ramanModeCatalog.length} modes ·{" "}
+                  {evidenceSourceCatalog.length} source records. Legacy gaps are
+                  marked rather than inferred.
+                </p>
+                {currentPresetCuration.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {(
+                      [
+                        "resolved",
+                        "ambiguous",
+                        "unresolved",
+                        "excluded-with-reason",
+                      ] as const
+                    ).map((state) => (
+                      <span
+                        key={state}
+                        className="rounded border border-white/10 px-2 py-1 font-mono text-[9px] text-slate-400"
+                      >
+                        {state}:{" "}
+                        {
+                          currentPresetCuration.filter(
+                            (record) => record.state === state,
+                          ).length
+                        }
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="space-y-2">
+                {curationIssueCatalog.map((issue) => (
+                  <details
+                    key={issue.id}
+                    className="rounded-md border border-amber-300/15 bg-amber-300/[0.025] px-3 py-2"
+                  >
+                    <summary className="flex cursor-pointer list-none items-center gap-2 text-xs text-amber-200 focus-visible:outline-2 focus-visible:outline-cyan-300">
+                      <AlertTriangle size={12} /> {issue.summary}
+                    </summary>
+                    <p className="mt-2 pl-5 text-[11px] leading-5 text-slate-500">
+                      {issue.detail}
+                    </p>
+                  </details>
+                ))}
+              </div>
+            </div>
+          </Panel>
+
+          <footer className="flex flex-wrap items-center justify-between gap-2 py-2 font-mono text-[9px] text-slate-700 print:text-slate-500">
+            <span>
+              Raman Mode Explorer · schema {CATALOG_SCHEMA_VERSION} · scientific
+              units: cm⁻¹ and THz
+            </span>
+            <span>
+              <SlidersHorizontal size={10} className="mr-1 inline" />
+              Session settings remain on this device.
+            </span>
+          </footer>
+        </main>
+      </div>
     </div>
   );
 }

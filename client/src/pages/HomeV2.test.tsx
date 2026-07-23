@@ -29,5 +29,11 @@ describe("v2 explorer shell", () => {
     expect(markup).toContain("Remove α-Bi₂O₃");
     expect(markup).toContain("Offline HTML");
     expect(markup).toContain("locally persisted");
+    expect(markup).toContain("Raman Mode Overlap Explorer");
+    expect(markup).toContain("Frequency ruler");
+    expect(markup).toContain("Bismuth compounds");
+    expect(markup).toContain("Magnesium compounds");
+    expect(markup).toMatch(/BiFeO₃<\/span>[\s\S]*?↔<\/span>[\s\S]*?Mg₂SiO₄/);
+    expect(markup).not.toContain("fuchsia");
   });
 });
