@@ -4,10 +4,18 @@ import type {
   RamanMode,
   RamanSpectrum,
 } from "./comparisonEngine";
+import {
+  EXPANDED_CORPUS_CURATION_DATE,
+  EXPANDED_CORPUS_VERSION,
+  EXPANDED_SCIENTIFIC_MATERIAL_IDS,
+  expandedScientificMaterialDefinitions,
+  expandedScientificSources,
+  expandedScientificSpectra,
+} from "./scientificCorpusExpansion";
 
 export const SCIENTIFIC_CORPUS_SCHEMA_VERSION = "2.0.0";
-export const SCIENTIFIC_CORPUS_VERSION = "2026-07-22.seed1";
-export const SCIENTIFIC_CORPUS_CURATION_DATE = "2026-07-22";
+export const SCIENTIFIC_CORPUS_VERSION = EXPANDED_CORPUS_VERSION;
+export const SCIENTIFIC_CORPUS_CURATION_DATE = EXPANDED_CORPUS_CURATION_DATE;
 
 export type CurationState =
   | "resolved"
@@ -21,6 +29,7 @@ export interface SeedCurationRecord {
   readonly seedIndex: number;
   readonly state: CurationState;
   readonly materialId?: string;
+  readonly materialIds?: readonly string[];
   readonly candidateMaterialIds?: readonly string[];
   readonly rationale: string;
   readonly sourceIds: readonly string[];
@@ -183,6 +192,7 @@ export const scientificSources = [
       "No article text, figure, or full spectrum is redistributed.",
     ...commonSourceFields,
   },
+  ...expandedScientificSources,
   {
     id: "src-legacy-bi-mg-raman",
     title: "Legacy Bi and Mg Raman reference corpus",
@@ -219,6 +229,7 @@ export const SCIENTIFIC_MATERIAL_IDS = {
   zinc: zincId,
   hydrogen: hydrogenId,
   diamond: diamondId,
+  ...EXPANDED_SCIENTIFIC_MATERIAL_IDS,
 } as const;
 
 const scientificMaterialDefinitions = [
@@ -340,6 +351,7 @@ const scientificMaterialDefinitions = [
     identitySourceIds: ["src-diamond-rruff-r050204"],
     phaseSourceIds: ["src-diamond-rruff-r050204", "src-diamond-krishnan-1945"],
   },
+  ...expandedScientificMaterialDefinitions,
 ] satisfies readonly Omit<
   ScientificMaterialRecord,
   "curatedAt" | "corpusVersion"
@@ -491,8 +503,14 @@ const spectraByMaterial: Readonly<Record<string, RamanSpectrum>> = {
   },
 };
 
-export const scientificSpectra: readonly RamanSpectrum[] =
-  scientificMaterials.map((material) => spectraByMaterial[material.id]);
+export const scientificSpectra: readonly RamanSpectrum[] = [
+  spectraByMaterial[siliconId],
+  spectraByMaterial[quartzId],
+  spectraByMaterial[zincId],
+  spectraByMaterial[hydrogenId],
+  spectraByMaterial[diamondId],
+  ...expandedScientificSpectra,
+];
 
 export const scientificModes: readonly RamanMode[] = scientificSpectra.flatMap(
   ({ modes }) => modes,

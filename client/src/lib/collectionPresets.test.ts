@@ -117,14 +117,31 @@ describe("material collection manifests", () => {
     expect(new Set(collectionSeedCuration.map(({ state }) => state))).toEqual(
       new Set(["resolved", "ambiguous", "unresolved", "excluded-with-reason"]),
     );
+    expect(
+      Object.fromEntries(
+        ["resolved", "ambiguous", "unresolved", "excluded-with-reason"].map(
+          (state) => [
+            state,
+            collectionSeedCuration.filter((record) => record.state === state)
+              .length,
+          ],
+        ),
+      ),
+    ).toEqual({
+      resolved: 18,
+      ambiguous: 3,
+      unresolved: 41,
+      "excluded-with-reason": 6,
+    });
 
     for (const collection of materialCollections) {
       const records = collectionSeedCuration.filter(
         ({ collectionId }) => collectionId === collection.id,
       );
       const resolvedIds = records.flatMap((record) =>
-        record.state === "resolved" && record.materialId
-          ? [record.materialId]
+        record.state === "resolved"
+          ? (record.materialIds ??
+            (record.materialId ? [record.materialId] : []))
           : [],
       );
       const unresolvedSeeds = records.flatMap((record) =>
@@ -135,27 +152,60 @@ describe("material collection manifests", () => {
 
       expect(collection.materialIds).toEqual(Array.from(new Set(resolvedIds)));
       expect(collection.unresolvedSeeds).toEqual(unresolvedSeeds);
-      expect(collection.materialIds).toHaveLength(2);
     }
+    expect(
+      materialCollections.map(({ materialIds }) => materialIds.length),
+    ).toEqual([12, 7, 11, 9]);
   });
 
   it("reuses canonical records across collection memberships", () => {
     expect(neutralPresetMaterialIds).toEqual({
       "12d8ba7d": [
         SCIENTIFIC_MATERIAL_IDS.silicon,
+        SCIENTIFIC_MATERIAL_IDS.amorphousSilicon,
+        SCIENTIFIC_MATERIAL_IDS.corundum,
+        SCIENTIFIC_MATERIAL_IDS.aluminumNitride,
+        SCIENTIFIC_MATERIAL_IDS.hematite,
+        SCIENTIFIC_MATERIAL_IDS.magnetite,
         SCIENTIFIC_MATERIAL_IDS.quartz,
+        SCIENTIFIC_MATERIAL_IDS.cristobalite,
+        SCIENTIFIC_MATERIAL_IDS.coesite,
+        SCIENTIFIC_MATERIAL_IDS.stishovite,
+        SCIENTIFIC_MATERIAL_IDS.pyrolusite,
+        SCIENTIFIC_MATERIAL_IDS.hausmannite,
       ],
       "499e563f": [
         SCIENTIFIC_MATERIAL_IDS.zinc,
+        SCIENTIFIC_MATERIAL_IDS.zincOxide,
+        SCIENTIFIC_MATERIAL_IDS.zincSulfideSphalerite,
+        SCIENTIFIC_MATERIAL_IDS.zincSulfideWurtzite,
+        SCIENTIFIC_MATERIAL_IDS.corundum,
+        SCIENTIFIC_MATERIAL_IDS.aluminumNitride,
         SCIENTIFIC_MATERIAL_IDS.hydrogen,
       ],
       "86a2fa56": [
+        SCIENTIFIC_MATERIAL_IDS.corundum,
+        SCIENTIFIC_MATERIAL_IDS.aluminumNitride,
+        SCIENTIFIC_MATERIAL_IDS.cuprite,
+        SCIENTIFIC_MATERIAL_IDS.tenorite,
+        SCIENTIFIC_MATERIAL_IDS.betaGalliumOxide,
+        SCIENTIFIC_MATERIAL_IDS.galliumNitride,
         SCIENTIFIC_MATERIAL_IDS.zinc,
+        SCIENTIFIC_MATERIAL_IDS.zincOxide,
+        SCIENTIFIC_MATERIAL_IDS.zincSulfideSphalerite,
+        SCIENTIFIC_MATERIAL_IDS.zincSulfideWurtzite,
         SCIENTIFIC_MATERIAL_IDS.hydrogen,
       ],
       e14f067b: [
         SCIENTIFIC_MATERIAL_IDS.silicon,
+        SCIENTIFIC_MATERIAL_IDS.amorphousSilicon,
         SCIENTIFIC_MATERIAL_IDS.hydrogen,
+        SCIENTIFIC_MATERIAL_IDS.troilite,
+        SCIENTIFIC_MATERIAL_IDS.mackinawite,
+        SCIENTIFIC_MATERIAL_IDS.hematite,
+        SCIENTIFIC_MATERIAL_IDS.magnetite,
+        SCIENTIFIC_MATERIAL_IDS.alphaNickelSulfide,
+        SCIENTIFIC_MATERIAL_IDS.betaNickelSulfide,
       ],
     });
 
@@ -165,7 +215,10 @@ describe("material collection manifests", () => {
     );
     expect(carbonDecision).toMatchObject({
       state: "ambiguous",
-      candidateMaterialIds: [SCIENTIFIC_MATERIAL_IDS.diamond],
+      candidateMaterialIds: [
+        SCIENTIFIC_MATERIAL_IDS.diamond,
+        SCIENTIFIC_MATERIAL_IDS.graphite,
+      ],
     });
     expect(neutralPresetMaterialIds["86a2fa56"]).not.toContain(
       SCIENTIFIC_MATERIAL_IDS.diamond,
@@ -210,8 +263,12 @@ describe("comparison preset metadata", () => {
           preset.id as keyof typeof neutralPresetMaterialIds
         ],
       );
-      expect(preset.defaultMaterialIds).toHaveLength(2);
     }
+    expect(
+      comparisonPresets
+        .slice(1, 5)
+        .map(({ defaultMaterialIds }) => defaultMaterialIds.length),
+    ).toEqual([12, 7, 11, 9]);
     expect(comparisonPresets.at(-1)?.defaultMaterialIds).toEqual([]);
   });
 });

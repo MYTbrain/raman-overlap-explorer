@@ -21,6 +21,7 @@ import {
   ramanModeCatalog,
   spectrumByMaterialId,
 } from "./materialCatalog";
+import { SCIENTIFIC_MATERIAL_IDS } from "./scientificCorpus";
 
 const catalog = {
   presets: comparisonPresetCatalog,
@@ -109,7 +110,10 @@ describe("v2 release-candidate integration", () => {
   });
 
   it("keeps zero-result comparisons empty and exposes versioned schemas", () => {
-    const selectedIds = getPresetMaterialIds("499e563f");
+    const selectedIds = [
+      SCIENTIFIC_MATERIAL_IDS.zinc,
+      SCIENTIFIC_MATERIAL_IDS.hydrogen,
+    ];
     const matches = computeWithinSelectionMatches(
       selectedIds,
       ramanModeCatalog,

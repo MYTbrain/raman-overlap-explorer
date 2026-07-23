@@ -33,7 +33,7 @@ import {
 describe("versioned scientific corpus", () => {
   it("publishes deterministic schema, corpus, and curation metadata", () => {
     expect(SCIENTIFIC_CORPUS_SCHEMA_VERSION).toBe("2.0.0");
-    expect(SCIENTIFIC_CORPUS_VERSION).toBe("2026-07-22.seed1");
+    expect(SCIENTIFIC_CORPUS_VERSION).toBe("2026-07-22.seed2");
     expect(SCIENTIFIC_CORPUS_CURATION_DATE).toBe("2026-07-22");
     expect(scientificCorpusManifest).toMatchObject({
       schemaVersion: SCIENTIFIC_CORPUS_SCHEMA_VERSION,
@@ -52,8 +52,8 @@ describe("versioned scientific corpus", () => {
   });
 
   it("contains one canonical phase-specific record per curated material", () => {
-    expect(scientificMaterials).toHaveLength(5);
-    expect(new Set(scientificMaterials.map(({ id }) => id)).size).toBe(5);
+    expect(scientificMaterials).toHaveLength(27);
+    expect(new Set(scientificMaterials.map(({ id }) => id)).size).toBe(27);
     expect(scientificMaterialRecords.map(({ material }) => material)).toEqual(
       scientificMaterials,
     );
@@ -104,9 +104,46 @@ describe("versioned scientific corpus", () => {
     expect(transition?.symmetry).toBeUndefined();
   });
 
+  it("keeps polymorph and structural-state records distinct", () => {
+    const requiredFamilies = [
+      [
+        SCIENTIFIC_MATERIAL_IDS.silicon,
+        SCIENTIFIC_MATERIAL_IDS.amorphousSilicon,
+      ],
+      [
+        SCIENTIFIC_MATERIAL_IDS.quartz,
+        SCIENTIFIC_MATERIAL_IDS.cristobalite,
+        SCIENTIFIC_MATERIAL_IDS.coesite,
+        SCIENTIFIC_MATERIAL_IDS.stishovite,
+      ],
+      [
+        SCIENTIFIC_MATERIAL_IDS.zincSulfideSphalerite,
+        SCIENTIFIC_MATERIAL_IDS.zincSulfideWurtzite,
+      ],
+      [SCIENTIFIC_MATERIAL_IDS.troilite, SCIENTIFIC_MATERIAL_IDS.mackinawite],
+      [
+        SCIENTIFIC_MATERIAL_IDS.alphaNickelSulfide,
+        SCIENTIFIC_MATERIAL_IDS.betaNickelSulfide,
+      ],
+    ];
+
+    for (const family of requiredFamilies) {
+      expect(new Set(family).size).toBe(family.length);
+      for (const materialId of family) {
+        expect(scientificMaterials.some(({ id }) => id === materialId)).toBe(
+          true,
+        );
+        expect(
+          scientificSpectra.find(({ materialId: id }) => id === materialId)
+            ?.modes.length,
+        ).toBeGreaterThan(0);
+      }
+    }
+  });
+
   it("links spectra and modes to known evidence records", () => {
     expect(scientificSpectra).toHaveLength(scientificMaterials.length);
-    expect(scientificModes).toHaveLength(8);
+    expect(scientificModes).toHaveLength(87);
 
     for (const spectrum of scientificSpectra) {
       expect(spectrum.evidenceType).toBe("experimental");
@@ -122,7 +159,7 @@ describe("versioned scientific corpus", () => {
   });
 
   it("provides durable source metadata and conservative redistribution notes", () => {
-    expect(scientificSources.length).toBeGreaterThanOrEqual(10);
+    expect(scientificSources).toHaveLength(30);
     expect(new Set(scientificSources.map(({ id }) => id)).size).toBe(
       scientificSources.length,
     );
@@ -143,17 +180,20 @@ describe("operational catalog and provenance", () => {
     expect(CATALOG_SCHEMA_VERSION).toBe(SCIENTIFIC_CORPUS_SCHEMA_VERSION);
     expect(CATALOG_CORPUS_VERSION).toBe(SCIENTIFIC_CORPUS_VERSION);
     expect(CATALOG_CURATION_DATE).toBe(SCIENTIFIC_CORPUS_CURATION_DATE);
-    expect(materialCatalog).toHaveLength(20);
-    expect(ramanSpectrumCatalog).toHaveLength(20);
-    expect(ramanModeCatalog).toHaveLength(90);
+    expect(materialCatalog).toHaveLength(42);
+    expect(ramanSpectrumCatalog).toHaveLength(42);
+    expect(ramanModeCatalog).toHaveLength(169);
     expect(materialById.size).toBe(materialCatalog.length);
     expect(spectrumByMaterialId.size).toBe(ramanSpectrumCatalog.length);
     expect(evidenceSourceCatalog).toBe(scientificSources);
   });
 
-  it("makes every neutral preset operational with two usable spectra", () => {
-    for (const preset of comparisonPresetCatalog.slice(1, 5)) {
-      expect(preset.defaultMaterialIds).toHaveLength(2);
+  it("makes every neutral preset operational with its curated phase family", () => {
+    const neutralPresets = comparisonPresetCatalog.slice(1, 5);
+    expect(
+      neutralPresets.map(({ defaultMaterialIds }) => defaultMaterialIds.length),
+    ).toEqual([12, 7, 11, 9]);
+    for (const preset of neutralPresets) {
       for (const materialId of preset.defaultMaterialIds ?? []) {
         expect(materialById.has(materialId)).toBe(true);
         expect(
@@ -173,7 +213,7 @@ describe("operational catalog and provenance", () => {
     const legacyGap = materialProvenanceCatalog.filter(
       ({ status }) => status === "legacy-gap",
     );
-    expect(sourceBacked).toHaveLength(5);
+    expect(sourceBacked).toHaveLength(27);
     expect(legacyGap).toHaveLength(15);
     for (const record of legacyGap) {
       expect(record.identitySourceIds).toEqual([]);
