@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BookMarked,
   CheckCircle2,
@@ -59,6 +59,15 @@ const thzStatusMeta: Record<
 type EvidenceScope = "selected" | "all";
 
 const RAMAN_SHIFT_TO_THZ = 0.0299792458;
+const propertyRecordById = new Map(
+  Array.from(propertiesByMaterialId.values())
+    .flat()
+    .map((record) => [record.id, record]),
+);
+
+function propertyEvidenceRowId(recordId: string): string {
+  return `property-evidence-record-${encodeURIComponent(recordId)}`;
+}
 
 function sourceUrl(source: EvidenceSource): string | undefined {
   return (
@@ -113,11 +122,13 @@ export function EvidenceMethodsView({
   materials,
   selectedMaterialIds,
   focusedMaterialId,
+  focusedPropertyRecordId,
   onClearFocus,
 }: {
   materials: readonly MaterialPhase[];
   selectedMaterialIds: readonly string[];
   focusedMaterialId?: string;
+  focusedPropertyRecordId?: string;
   onClearFocus?: () => void;
 }) {
   const [scope, setScope] = useState<EvidenceScope>("selected");
@@ -134,20 +145,31 @@ export function EvidenceMethodsView({
     () => new Map(materials.map((material) => [material.id, material])),
     [materials],
   );
+  const focusedPropertyRecord = focusedPropertyRecordId
+    ? propertyRecordById.get(focusedPropertyRecordId)
+    : undefined;
+  const effectiveFocusedMaterialId =
+    focusedPropertyRecord?.materialId ?? focusedMaterialId;
   const visibleMaterials = useMemo(() => {
-    if (focusedMaterialId) {
-      const focused = materialById.get(focusedMaterialId);
+    if (effectiveFocusedMaterialId) {
+      const focused = materialById.get(effectiveFocusedMaterialId);
       if (focused) return [focused];
     }
     if (scope === "all") return [...materials];
     return selectedMaterialIds
       .map((id) => materialById.get(id))
       .filter((material): material is MaterialPhase => Boolean(material));
-  }, [focusedMaterialId, materialById, materials, scope, selectedMaterialIds]);
+  }, [
+    effectiveFocusedMaterialId,
+    materialById,
+    materials,
+    scope,
+    selectedMaterialIds,
+  ]);
 
   const activateScope = (nextScope: EvidenceScope) => {
     setScope(nextScope);
-    if (focusedMaterialId) onClearFocus?.();
+    if (effectiveFocusedMaterialId) onClearFocus?.();
   };
 
   const directSourceUsage = useMemo(() => {
@@ -302,9 +324,25 @@ export function EvidenceMethodsView({
     (material) =>
       materialThzEvidenceReviewById.get(material.id)?.status === "far-infrared",
   ).length;
-  const focusedThzReview = focusedMaterialId
-    ? materialThzEvidenceReviewById.get(focusedMaterialId)
+  const focusedThzReview = effectiveFocusedMaterialId
+    ? materialThzEvidenceReviewById.get(effectiveFocusedMaterialId)
     : undefined;
+
+  useEffect(() => {
+    if (!focusedPropertyRecordId || !focusedPropertyRecord) return;
+    const timeoutId = window.setTimeout(() => {
+      const row = document.getElementById(
+        propertyEvidenceRowId(focusedPropertyRecordId),
+      );
+      row?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+        inline: "nearest",
+      });
+      row?.focus({ preventScroll: true });
+    }, 0);
+    return () => window.clearTimeout(timeoutId);
+  }, [focusedPropertyRecord, focusedPropertyRecordId]);
 
   return (
     <div className="space-y-7">
@@ -338,10 +376,10 @@ export function EvidenceMethodsView({
           >
             <button
               type="button"
-              aria-pressed={!focusedMaterialId && scope === "selected"}
+              aria-pressed={!effectiveFocusedMaterialId && scope === "selected"}
               onClick={() => activateScope("selected")}
               className={`px-3 py-2 font-mono text-[11px] uppercase tracking-wider focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-cyan-300 ${
-                !focusedMaterialId && scope === "selected"
+                !effectiveFocusedMaterialId && scope === "selected"
                   ? "bg-cyan-300/[0.11] text-cyan-100"
                   : "text-slate-400 hover:bg-white/[0.04] hover:text-slate-200"
               }`}
@@ -350,10 +388,10 @@ export function EvidenceMethodsView({
             </button>
             <button
               type="button"
-              aria-pressed={!focusedMaterialId && scope === "all"}
+              aria-pressed={!effectiveFocusedMaterialId && scope === "all"}
               onClick={() => activateScope("all")}
               className={`border-l border-white/10 px-3 py-2 font-mono text-[11px] uppercase tracking-wider focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-cyan-300 ${
-                !focusedMaterialId && scope === "all"
+                !effectiveFocusedMaterialId && scope === "all"
                   ? "bg-cyan-300/[0.11] text-cyan-100"
                   : "text-slate-400 hover:bg-white/[0.04] hover:text-slate-200"
               }`}
@@ -361,42 +399,56 @@ export function EvidenceMethodsView({
               All {materials.length} materials
             </button>
           </div>
-          {focusedMaterialId && (
+          {effectiveFocusedMaterialId && (
             <span className="font-mono text-[11px] text-cyan-200">
-              Focused material active
+              {focusedPropertyRecord
+                ? "Focused property record active"
+                : "Focused material active"}
             </span>
           )}
         </div>
-        {focusedMaterialId && materialById.get(focusedMaterialId) && (
-          <div className="mt-3 rounded border border-cyan-300/20 bg-cyan-300/[0.04] px-3 py-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-cyan-100">
-              <span className="inline-flex items-center gap-2">
-                <FileSearch size={13} /> Focused evidence:{" "}
-                {materialById.get(focusedMaterialId)?.name}
-              </span>
-              {onClearFocus && (
-                <button
-                  type="button"
-                  onClick={onClearFocus}
-                  className="font-mono text-[11px] uppercase tracking-wider text-cyan-200 hover:text-cyan-100 focus-visible:outline-2 focus-visible:outline-cyan-300"
-                >
-                  Return to{" "}
-                  {scope === "selected"
-                    ? "selected materials"
-                    : `all ${materials.length} materials`}
-                </button>
+        {effectiveFocusedMaterialId &&
+          materialById.get(effectiveFocusedMaterialId) && (
+            <div className="mt-3 rounded border border-cyan-300/20 bg-cyan-300/[0.04] px-3 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-cyan-100">
+                <span className="inline-flex items-center gap-2">
+                  <FileSearch size={13} /> Focused evidence:{" "}
+                  {materialById.get(effectiveFocusedMaterialId)?.name}
+                </span>
+                {onClearFocus && (
+                  <button
+                    type="button"
+                    onClick={onClearFocus}
+                    className="font-mono text-[11px] uppercase tracking-wider text-cyan-200 hover:text-cyan-100 focus-visible:outline-2 focus-visible:outline-cyan-300"
+                  >
+                    Return to{" "}
+                    {scope === "selected"
+                      ? "selected materials"
+                      : `all ${materials.length} materials`}
+                  </button>
+                )}
+              </div>
+              {focusedPropertyRecord && (
+                <p className="mt-1.5 pl-5 font-mono text-[11px] text-cyan-200">
+                  Focused property record:{" "}
+                  {propertyDefinitionById.get(
+                    focusedPropertyRecord.propertyType,
+                  )?.label ?? focusedPropertyRecord.propertyType}{" "}
+                  <span className="text-slate-400">
+                    ({focusedPropertyRecord.id})
+                  </span>
+                </p>
+              )}
+              {focusedThzReview && (
+                <p className="mt-1.5 max-w-4xl pl-5 text-[11px] leading-5 text-slate-300">
+                  <span className="mr-2 font-mono uppercase text-cyan-300/75">
+                    {thzStatusMeta[focusedThzReview.status].label}
+                  </span>
+                  {focusedThzReview.summary}
+                </p>
               )}
             </div>
-            {focusedThzReview && (
-              <p className="mt-1.5 max-w-4xl pl-5 text-[11px] leading-5 text-slate-300">
-                <span className="mr-2 font-mono uppercase text-cyan-300/75">
-                  {thzStatusMeta[focusedThzReview.status].label}
-                </span>
-                {focusedThzReview.summary}
-              </p>
-            )}
-          </div>
-        )}
+          )}
         <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-md border border-cyan-300/15 bg-cyan-300/[0.025] p-4">
             <div className="font-mono text-[11px] uppercase tracking-wider text-cyan-200">
@@ -907,6 +959,10 @@ export function EvidenceMethodsView({
                 const source = property.sourceId
                   ? sourceById.get(property.sourceId)
                   : undefined;
+                const propertyLabel =
+                  propertyDefinitionById.get(property.propertyType)?.label ??
+                  property.propertyType;
+                const isFocused = property.id === focusedPropertyRecordId;
                 const unit =
                   property.unit && property.unit !== "1"
                     ? ` ${property.unit}`
@@ -932,15 +988,28 @@ export function EvidenceMethodsView({
                 return (
                   <tr
                     key={property.id}
-                    className="border-b border-white/[0.055] align-top"
+                    id={propertyEvidenceRowId(property.id)}
+                    data-property-record-id={property.id}
+                    data-focused={isFocused ? "true" : undefined}
+                    tabIndex={isFocused ? 0 : -1}
+                    aria-current={isFocused ? "true" : undefined}
+                    aria-label={`${isFocused ? "Focused " : ""}property evidence record ${propertyLabel} for ${material?.name ?? property.materialId}`}
+                    className={`scroll-mt-24 border-b border-white/[0.055] align-top focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-cyan-300 ${
+                      isFocused
+                        ? "bg-cyan-300/[0.08] shadow-[inset_3px_0_0_rgba(103,232,249,.85)]"
+                        : ""
+                    }`}
                   >
-                    <td className="sticky left-0 z-10 bg-[#0b111d] px-3 py-3 text-xs text-slate-200">
+                    <td
+                      className={`sticky left-0 z-10 px-3 py-3 text-xs text-slate-200 ${
+                        isFocused ? "bg-[#10242c]" : "bg-[#0b111d]"
+                      }`}
+                    >
                       {material?.name ?? property.materialId}
                     </td>
                     <td className="px-3 py-3">
                       <div className="text-[11px] text-slate-200">
-                        {propertyDefinitionById.get(property.propertyType)
-                          ?.label ?? property.propertyType}
+                        {propertyLabel}
                       </div>
                       <div className="mt-0.5 font-mono text-[11px] text-cyan-200">
                         {value}

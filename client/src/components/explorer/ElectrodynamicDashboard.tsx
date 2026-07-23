@@ -21,6 +21,7 @@ import {
   type PropertyDomain,
   type StructuredElectrodynamicProperty,
 } from "@/lib/electrodynamicProperties";
+import { ElectrodynamicFrequencyLandscape } from "./ElectrodynamicFrequencyLandscape";
 import { PropertyDiscoveryPanel } from "./PropertyDiscoveryPanel";
 
 const domainOrder = [
@@ -164,7 +165,7 @@ export function ElectrodynamicDashboard({
   onLogicChange: (logic: PropertyFilterLogic) => void;
   onAddMaterial: (materialId: string) => void;
   onSelectAllMatching: (materialIds: readonly string[]) => void;
-  onShowEvidence: (materialId?: string) => void;
+  onShowEvidence: (materialId?: string, propertyRecordId?: string) => void;
 }) {
   const materialById = new Map(
     materials.map((material) => [material.id, material]),
@@ -197,28 +198,6 @@ export function ElectrodynamicDashboard({
       )
     );
   });
-  const rangedRecords = thzActiveRecords.filter(
-    (
-      record,
-    ): record is StructuredElectrodynamicProperty & {
-      frequencyRangeTHz: readonly [number, number];
-    } => Boolean(record.frequencyRangeTHz),
-  );
-  const axisMinimum = 0.05;
-  const maximumTHz = Math.max(
-    1,
-    ...rangedRecords.map(({ frequencyRangeTHz }) => frequencyRangeTHz[1]),
-  );
-  const axisMaximum = 10 ** Math.ceil(Math.log10(maximumTHz));
-  const logMinimum = Math.log10(axisMinimum);
-  const logSpan = Math.log10(axisMaximum) - logMinimum;
-  const frequencyPosition = (frequencyTHz: number) =>
-    ((Math.log10(Math.max(axisMinimum, frequencyTHz)) - logMinimum) / logSpan) *
-    100;
-  const axisTicks = [0.05, 0.1, 1, 10, 100, 1000].filter(
-    (tick) => tick <= axisMaximum,
-  );
-
   return (
     <div className="space-y-6">
       <section aria-labelledby="domain-overview-heading">
@@ -421,6 +400,12 @@ export function ElectrodynamicDashboard({
         )}
       </section>
 
+      <ElectrodynamicFrequencyLandscape
+        records={sourcedRecords}
+        materialById={materialById}
+        onShowEvidence={onShowEvidence}
+      />
+
       <section aria-labelledby="mechanism-map-heading">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -542,107 +527,6 @@ export function ElectrodynamicDashboard({
             </tbody>
           </table>
         </div>
-      </section>
-
-      <section aria-labelledby="frequency-window-heading">
-        <div>
-          <h3
-            id="frequency-window-heading"
-            className="font-mono text-[10px] uppercase tracking-widest text-slate-300"
-          >
-            Measured and calculated THz windows
-          </h3>
-          <p className="mt-1 text-xs leading-5 text-slate-400">
-            Horizontal position is frequency. Bars show only ranges explicitly
-            reported or calculated in the linked source; they are not
-            extrapolated to the full material response.
-          </p>
-        </div>
-        {rangedRecords.length ? (
-          <div
-            className="mt-3 overflow-x-auto rounded-md focus-visible:outline-2 focus-visible:outline-cyan-300"
-            role="region"
-            aria-label="Scrollable logarithmic THz frequency chart"
-            tabIndex={0}
-          >
-            <div className="min-w-[760px] rounded-md border border-white/[0.08] bg-black/10 p-4">
-              <div className="relative ml-[min(18rem,35%)] h-5 border-b border-white/10 font-mono text-[10px] text-slate-400">
-                {axisTicks.map((tick) => (
-                  <span
-                    key={tick}
-                    className="absolute -translate-x-1/2"
-                    style={{ left: `${frequencyPosition(tick)}%` }}
-                  >
-                    {tick}
-                  </span>
-                ))}
-                <span className="sr-only">THz axis</span>
-              </div>
-              <div className="mt-2 space-y-1.5">
-                {rangedRecords.map((record) => {
-                  const material = materialById.get(record.materialId);
-                  const [minimum, maximum] = record.frequencyRangeTHz;
-                  const left = Math.max(
-                    0,
-                    Math.min(100, frequencyPosition(minimum)),
-                  );
-                  const right = Math.max(
-                    left,
-                    Math.min(100, frequencyPosition(maximum)),
-                  );
-                  const width = Math.max(
-                    0.8,
-                    Math.min(100 - left, right - left),
-                  );
-                  const mark =
-                    mechanismMeta[record.mechanism ?? "polar-lattice"].mark;
-                  return (
-                    <button
-                      key={record.id}
-                      type="button"
-                      onClick={() => onShowEvidence(record.materialId)}
-                      className="grid w-full grid-cols-[minmax(9rem,35%)_1fr] items-center gap-3 rounded px-1 py-1 text-left hover:bg-white/[0.025] focus-visible:outline-2 focus-visible:outline-cyan-300"
-                    >
-                      <span className="min-w-0 truncate text-[11px] text-slate-300">
-                        <span className="text-slate-200">
-                          {material?.name ?? record.materialId}
-                        </span>{" "}
-                        ·{" "}
-                        {propertyDefinitionById.get(record.propertyType)
-                          ?.label ?? record.propertyType}
-                      </span>
-                      <span className="relative h-5 border-l border-r border-white/[0.07]">
-                        {axisTicks.map((tick) => (
-                          <span
-                            key={tick}
-                            aria-hidden="true"
-                            className="absolute inset-y-0 border-l border-white/[0.045]"
-                            style={{ left: `${frequencyPosition(tick)}%` }}
-                          />
-                        ))}
-                        <span
-                          className={`absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full ${mark}`}
-                          style={{ left: `${left}%`, width: `${width}%` }}
-                        />
-                        <span className="absolute right-1 top-1/2 -translate-y-1/2 bg-slate-950/80 px-1 font-mono text-[10px] text-slate-300">
-                          {rangeLabel(record)}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="mt-2 text-right font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                Frequency · THz · logarithmic axis
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="mt-3 rounded-md border border-dashed border-white/10 p-5 text-xs text-slate-400">
-            No quantitative THz frequency window is currently documented for
-            this selection.
-          </div>
-        )}
       </section>
 
       <section aria-labelledby="property-ledger-heading">

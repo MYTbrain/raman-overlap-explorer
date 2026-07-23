@@ -347,10 +347,30 @@ export default function HomeV2() {
   const [activeTab, setActiveTab] = useState<ExplorerTab>("spectral");
   const [evidenceFocusMaterialId, setEvidenceFocusMaterialId] =
     useState<string>();
+  const [evidenceFocusPropertyRecordId, setEvidenceFocusPropertyRecordId] =
+    useState<string>();
   const evidencePanelRef = useRef<HTMLDivElement>(null);
   const shouldFocusEvidencePanelRef = useRef(false);
   const [materialQuery, setMaterialQuery] = useState("");
   const session = workspace.session;
+
+  const clearEvidenceFocus = useCallback(() => {
+    setEvidenceFocusMaterialId(undefined);
+    setEvidenceFocusPropertyRecordId(undefined);
+  }, []);
+
+  const handleShowEvidence = useCallback(
+    (materialId?: string, propertyRecordId?: string) => {
+      const propertyRecord = propertyRecordId
+        ? propertyRecordById.get(propertyRecordId)
+        : undefined;
+      setEvidenceFocusMaterialId(propertyRecord?.materialId ?? materialId);
+      setEvidenceFocusPropertyRecordId(propertyRecord?.id);
+      shouldFocusEvidencePanelRef.current = !propertyRecord;
+      setActiveTab("evidence");
+    },
+    [],
+  );
 
   const updateSession = useCallback(
     (updater: (current: ComparisonSession) => ComparisonSession) => {
@@ -686,7 +706,7 @@ export default function HomeV2() {
   );
 
   const handlePresetChange = (presetId: string) => {
-    setEvidenceFocusMaterialId(undefined);
+    clearEvidenceFocus();
     setWorkspace((current) => {
       const loaded = loadComparisonPreset(
         current.session,
@@ -711,7 +731,7 @@ export default function HomeV2() {
     setWorkspace(freshWorkspace());
     setActiveTab("spectral");
     setMaterialQuery("");
-    setEvidenceFocusMaterialId(undefined);
+    clearEvidenceFocus();
   };
 
   const handleExportJson = () => {
@@ -1756,11 +1776,7 @@ export default function HomeV2() {
                       addSelectedMaterials(current, materialIds),
                     )
                   }
-                  onShowEvidence={(materialId) => {
-                    setEvidenceFocusMaterialId(materialId);
-                    shouldFocusEvidencePanelRef.current = true;
-                    setActiveTab("evidence");
-                  }}
+                  onShowEvidence={handleShowEvidence}
                 />
               </Panel>
             )}
@@ -1770,7 +1786,8 @@ export default function HomeV2() {
                   materials={materialCatalog}
                   selectedMaterialIds={session.selectedMaterialIds}
                   focusedMaterialId={evidenceFocusMaterialId}
-                  onClearFocus={() => setEvidenceFocusMaterialId(undefined)}
+                  focusedPropertyRecordId={evidenceFocusPropertyRecordId}
+                  onClearFocus={clearEvidenceFocus}
                 />
               </Panel>
             )}

@@ -26,8 +26,8 @@ describe("electrodynamic response atlas", () => {
       "Magnetic &amp; coupled",
       "Phononic &amp; optical",
       "Comparable property values",
+      "Comparable property frequency landscape",
       "THz-active mechanism map",
-      "Measured and calculated THz windows",
       "Complete selected-material property ledger",
     ]) {
       expect(markup).toContain(label);
@@ -39,8 +39,14 @@ describe("electrodynamic response atlas", () => {
       'aria-label="Scrollable THz-active mechanism table"',
     );
     expect(markup).toContain(
-      'aria-label="Scrollable logarithmic THz frequency chart"',
+      'aria-label="Scrollable dual-unit electrodynamic frequency landscape',
     );
+    expect(markup.indexOf("Comparable property values")).toBeLessThan(
+      markup.indexOf("Comparable property frequency landscape"),
+    );
+    expect(
+      markup.indexOf("Comparable property frequency landscape"),
+    ).toBeLessThan(markup.indexOf("THz-active mechanism map"));
     expect(markup).toContain("≤ 0.01");
     expect(markup).not.toContain("≤ 0.01 1");
     expect(markup).not.toContain("0.01–0.01");

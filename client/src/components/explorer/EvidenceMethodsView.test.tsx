@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { propertiesByMaterialId } from "@/lib/electrodynamicProperties";
 import { materialCatalog } from "@/lib/materialCatalog";
 import { EvidenceMethodsView } from "./EvidenceMethodsView";
 
@@ -10,8 +11,16 @@ const magnesiumOxide = materialCatalog.find(({ id }) => id === "mg-mgo");
 const zincSulfideWurtzite = materialCatalog.find(
   ({ id }) => id === "mat-zinc-sulfide-wurtzite",
 );
+const magnesiumProperty = propertiesByMaterialId.get("mg-mgo")?.[0];
+const alphaBismuthProperty = propertiesByMaterialId.get("bi-alpha-bi2o3")?.[0];
 
-if (!alphaBismuthOxide || !magnesiumOxide || !zincSulfideWurtzite) {
+if (
+  !alphaBismuthOxide ||
+  !magnesiumOxide ||
+  !zincSulfideWurtzite ||
+  !magnesiumProperty ||
+  !alphaBismuthProperty
+) {
   throw new Error(
     "Required evidence-view fixtures are missing from the catalog",
   );
@@ -65,6 +74,34 @@ describe("EvidenceMethodsView", () => {
     expect(markup).toContain("Focused material active");
     expect(markup).toContain("Focused evidence:");
     expect(markup).toContain("Return to selected materials");
+  });
+
+  it("focuses an exact property record and derives its material scope from that record", () => {
+    const markup = renderToStaticMarkup(
+      <EvidenceMethodsView
+        materials={materialCatalog}
+        selectedMaterialIds={[alphaBismuthOxide.id]}
+        focusedMaterialId={alphaBismuthOxide.id}
+        focusedPropertyRecordId={magnesiumProperty.id}
+        onClearFocus={() => undefined}
+      />,
+    );
+    const rowId = `property-evidence-record-${encodeURIComponent(magnesiumProperty.id)}`;
+
+    expect(markup).toContain("Focused property record active");
+    expect(markup).toContain("Focused property record:");
+    expect(markup).toContain(magnesiumProperty.id);
+    expect(markup).toContain(`id="${rowId}"`);
+    expect(markup).toContain(
+      `data-property-record-id="${magnesiumProperty.id}"`,
+    );
+    expect(markup).toContain('data-focused="true"');
+    expect(markup).toContain('tabindex="0"');
+    expect(markup).toContain('aria-current="true"');
+    expect(markup).toContain("Focused property evidence record");
+    expect(markup).not.toContain(
+      `data-property-record-id="${alphaBismuthProperty.id}"`,
+    );
   });
 
   it("keeps broad curation citations separate from focused material support", () => {
