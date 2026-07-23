@@ -8,6 +8,8 @@ import type {
   SharedBand,
 } from "@/lib/comparisonEngine";
 
+export { ActivePairScatterView as ScatterView } from "./ActivePairScatterView";
+
 const CM1_TO_THZ = 0.0299792458;
 
 export type TableMode = "pairwise" | "shared";
@@ -512,7 +514,7 @@ function orientMatch(match: PairwiseModeMatch, pair: MaterialPair) {
   return undefined;
 }
 
-export function ScatterView({
+function LegacyScatterView({
   activePair,
   matches,
   materialById,
